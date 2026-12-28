@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Domination Clássico</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
@@ -1787,5 +1787,267 @@
       renderStaticMap();
     };
   </script>
+<div id="net-box" style="position:fixed;left:8px;bottom:8px;z-index:60;background:#ece9d8;color:#111;border:2px solid #555;border-radius:4px;padding:6px;font-size:12px;max-width:230px">
+  <div id="net-ui"><input id="net-name" placeholder="Seu nome" maxlength="14" style="width:100%;border:1px solid #888;margin-bottom:4px">
+    <button class="retro-btn" onclick="netHost()">Criar sala</button>
+    <input id="net-code" placeholder="Código" style="width:70px;border:1px solid #888"> <button class="retro-btn" onclick="netJoin()">Entrar</button></div>
+  <div id="net-status">Jogar online</div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const PRE = 'dominationgp-';
+  const PRIVATE = ['modal-cards', 'modal-advance', 'modal-fortify'];
+  const friends = [];           // anfitrião: amigos conectados (assentos 1..3)
+  let mode = null, me = 0, host = null, remote = false, last = '', seen = {};
+  const status = t => $('net-status').textContent = t;
+  const myName = d => $('net-name').value.replace(/[<>&"']/g, '').trim() || d;
+  const myTurn = () => state.turnIndex === me;
+
+  // Só quem está na vez pode agir; o convidado envia a ação ao anfitrião
+  ['handleTerritoryClick', 'handleNextPhase', 'executeAttackRoll', 'closeBattleSelection',
+   'confirmAdvanceTroops', 'confirmFortify', 'tradeSelectedCards'].forEach(n => {
+    const orig = window[n];
+    window[n] = (...args) => {
+      if (mode === 'guest') {
+        if (!myTurn()) return;
+        const slider = n === 'confirmAdvanceTroops' ? 'advance-slider' : n === 'confirmFortify' ? 'fortify-slider' : null;
+        host.send({ a: n, args, v: slider && $(slider).value, cards: state.selectedCardIds });
+        if (slider) closeModal(n === 'confirmFortify' ? 'modal-fortify' : 'modal-advance');
+        if (n === 'tradeSelectedCards') { state.selectedCardIds = []; closeModal('modal-cards'); }
+        return;
+      }
+      const p = state.players[state.turnIndex];
+      if (mode === 'host' && !remote && p && p.type === 'human' && !myTurn()) return;
+      return orig(...args);
+    };
+  });
+
+  const open0 = window.openModal;
+  window.openModal = id => { if (mode && PRIVATE.includes(id) && !myTurn()) return; open0(id); };
+  const cards0 = window.openCardsModal;
+  window.openCardsModal = f => { if (!mode || myTurn()) cards0(f); };
+
+  const start0 = window.startNewGame;
+  window.startNewGame = () => {
+    if (mode === 'guest') return status('Só o anfitrião inicia a partida.');
+    if (mode === 'host') {
+      $('p1-type').value = 'human';
+      friends.forEach((f, i) => {
+        f.seat = i + 1;
+        $(`p${i + 2}-name`).value = f.name;
+        $(`p${i + 2}-type`).value = 'human';
+      });
+      for (let i = friends.length + 2; i <= 4; i++)
+        if ($(`p${i}-type`).value === 'human') $(`p${i}-type`).value = 'ai';
+    }
+    start0();
+  };
+
+  window.netHost = () => {
+    const code = Math.random().toString(36).slice(2, 7);
+    const peer = new Peer(PRE + code);
+    status('Criando sala...');
+    peer.on('open', () => {
+      mode = 'host'; $('net-ui').style.display = 'none';
+      $('p1-name').value = myName('Anfitrião');
+      status(`Sala: ${code}. Espere os amigos e clique em Iniciar Partida.`);
+    });
+    peer.on('error', e => status('Erro: ' + e.type));
+    peer.on('connection', c => {
+      c.on('data', m => {
+        if (m.join !== undefined) {
+          if (friends.length >= 3 || state.phase !== 'SETUP') return c.close();
+          friends.push({ c, name: String(m.join).replace(/[<>&"']/g, '').slice(0, 14) || 'Amigo', seat: friends.length + 1 });
+          last = '';
+          return status(`Sala: ${code}. Na sala: ${friends.map(f => f.name).join(', ')}`);
+        }
+        const f = friends.find(x => x.c === c);
+        const ok = ['handleTerritoryClick', 'handleNextPhase', 'executeAttackRoll', 'closeBattleSelection', 'confirmAdvanceTroops', 'confirmFortify', 'tradeSelectedCards'];
+        if (!f || f.seat !== state.turnIndex || !ok.includes(m.a)) return;
+        if (m.a === 'confirmAdvanceTroops') $('advance-slider').value = m.v;
+        if (m.a === 'confirmFortify') $('fortify-slider').value = m.v;
+        if (m.a === 'tradeSelectedCards') state.selectedCardIds = m.cards;
+        remote = true;
+        try { window[m.a](...(m.a === 'executeAttackRoll' ? [] : m.args)); } finally { remote = false; }
+      });
+      c.on('close', () => {      // quem cair vira computador
+        const i = friends.findIndex(x => x.c === c);
+        if (i < 0) return;
+        const [f] = friends.splice(i, 1);
+        status(`${f.name} saiu. Sala: ${code}`);
+        const p = state.players[f.seat];
+        if (state.phase === 'SETUP' || !p) return;
+        p.type = 'ai';
+        if (state.turnIndex === f.seat && state.phase !== 'GAMEOVER') {
+          if (state.pendingAdvance) confirmAdvanceTroops();
+          state.pendingFortify = null;
+          runAITurn();
+        }
+      });
+    });
+    setInterval(() => {
+      if (state.phase === 'SETUP') return;
+      const slider = k => ['min', 'max', 'value'].map(a => $(k + '-slider')[a]).concat($(k + '-text').textContent);
+      const snap = {
+        state, adv: state.pendingAdvance && slider('advance'), fort: state.pendingFortify && slider('fortify'),
+        html: ['battle-panel', 'game-log-list'].map(id => $(id).innerHTML)
+      };
+      const s = JSON.stringify(snap);
+      if (s === last) return;
+      last = s;
+      friends.forEach(f => f.c.send({ snap: s, seat: f.seat }));
+    }, 250);
+  };
+
+  window.netJoin = () => {
+    const code = $('net-code').value.trim().toLowerCase();
+    if (!code) return status('Digite o código da sala.');
+    const peer = new Peer();
+    status('Conectando...');
+    peer.on('error', e => status('Erro: ' + e.type));
+    peer.on('open', () => {
+      host = peer.connect(PRE + code, { reliable: true });
+      host.on('open', () => {
+        mode = 'guest'; $('net-ui').style.display = 'none';
+        closeModal('modal-setup');
+        host.send({ join: myName('Amigo') });
+        status('Conectado. Aguardando o anfitrião iniciar.');
+      });
+      host.on('close', () => status('A sala foi encerrada.'));
+      host.on('data', m => {
+        const s = JSON.parse(m.snap), picked = state.selectedCardIds;
+        me = m.seat;
+        state = Object.assign(s.state, { selectedCardIds: picked });
+        closeModal('modal-setup');
+        updateMapVisuals(); updateHUD();
+        ['battle-panel', 'game-log-list'].forEach((id, i) => $(id).innerHTML = s.html[i]);
+        const p = state.players[state.turnIndex];
+        const mine = myTurn() && state.phase !== 'GAMEOVER';
+        $('btn-cards').disabled = $('btn-next-phase').disabled = !mine;
+        if (!mine) { $('bp-roll-btn').disabled = true; setHint(`Vez de ${p.name}...`); PRIVATE.forEach(closeModal); }
+        status(`Você é ${state.players[me].name}`);
+        [['advance', s.adv], ['fortify', s.fort]].forEach(([k, d]) => {
+          const key = JSON.stringify(d);
+          if (mine && d && seen[k] !== key) {
+            const el = $(k + '-slider');
+            [el.min, el.max, el.value] = d;
+            $(k + '-text').textContent = d[3];
+            $(k + '-count').textContent = d[2];
+            openModal('modal-' + k);
+          } else if (!d) closeModal('modal-' + k);
+          seen[k] = key;
+        });
+        const must = mine && state.phase === 'REINFORCE' && p.cards.length >= 5;
+        if (must && !seen.cards) openCardsModal(true);
+        seen.cards = must;
+        if (state.phase === 'GAMEOVER' && !seen.over) {
+          seen.over = true;
+          const w = state.players.find(x => getPlayerTerritories(x.id).length === TERRITORIES.length);
+          $('victory-text').textContent = `${w ? w.name : 'Alguém'} venceu a partida!`;
+          openModal('modal-victory');
+        } else if (state.phase !== 'GAMEOVER') { seen.over = false; closeModal('modal-victory'); }
+      });
+    });
+  };
+})();
+</script>
+<style>
+#map-zoom{display:none}
+html.mobile body{height:100dvh}
+html.mobile #map-tooltip,html.mobile main>aside{display:none!important}
+html.mobile .retro-menu-item{padding:9px 8px}
+html.mobile .retro-menu-item:focus-within .retro-dropdown{display:block}
+html.mobile .retro-btn{min-height:40px;font-size:13px}
+html.mobile input,html.mobile select{font-size:16px}
+html.mobile main>div:first-child{position:static;order:0;justify-content:center;padding:4px;gap:4px}
+html.mobile #hud-reinforce-wrap{display:block}
+html.mobile #hud-hint{position:static;order:1;transform:none;margin:0 4px;text-align:center;white-space:normal}
+html.mobile #map-wrap{order:2;flex:1;min-height:0;height:auto;padding:0;touch-action:none}
+html.mobile #battle-panel{position:static;order:3;transform:none;width:100%;max-width:none;flex-shrink:0;padding-bottom:env(safe-area-inset-bottom,0px)}
+html.mobile .scroll-roll{display:none}
+html.mobile .parchment-panel>div:not(.scroll-roll){flex-direction:row;flex-wrap:wrap;padding:4px;gap:4px}
+html.mobile .parchment-panel>div>div{min-width:0;max-width:none}
+html.mobile .parchment-panel>div>div:nth-child(1){flex:1 1 100%;flex-direction:row}
+html.mobile .parchment-panel>div>div:nth-child(1)>div{flex:1;gap:4px}
+html.mobile .dice-board{flex:1;width:auto;min-height:0;padding:4px}
+html.mobile .parchment-panel>div>div:nth-child(3){order:5;flex:1 1 100%;text-align:center}
+html.mobile .parchment-panel>div>div:nth-child(4){flex-direction:column}
+html.mobile #map-zoom{display:flex;position:absolute;right:6px;bottom:6px;gap:4px;z-index:25}
+html.mobile #map-zoom button{width:40px}
+html.mobile #game-log-box{top:4px}
+html.mobile [id^="modal-"]{overflow-y:auto}
+html.mobile .retro-window{max-height:100%;overflow-y:auto}
+html.mobile #modal-setup{align-items:flex-start;padding-bottom:140px}
+html.mobile #net-box{left:4px;right:4px;bottom:4px;max-width:none}
+html.mobile #net-box.playing{position:static;order:4;text-align:center;padding:2px;flex-shrink:0}
+@media (orientation:landscape){
+ html.mobile #battle-panel{position:absolute;right:0;bottom:0;width:250px}
+ html.mobile #map-wrap{padding-right:250px}
+ html.mobile #modal-setup{padding-bottom:110px}
+}
+</style>
+<script>
+(() => {
+  const root = document.documentElement, svg = document.getElementById('world-map'), wrap = svg.parentElement;
+  const net = document.getElementById('net-box'), main = document.querySelector('main');
+  wrap.id = 'map-wrap'; wrap.style.position = 'relative';
+
+  const detect = () => root.classList.toggle('mobile',
+    innerWidth <= 700 || (matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) <= 820));
+  detect(); addEventListener('resize', detect);
+
+  setInterval(() => {   // tira o quadro online de cima do jogo durante a partida
+    const on = root.classList.contains('mobile') && state.phase !== 'SETUP';
+    net.classList.toggle('playing', on);
+    const dest = on ? main : document.body;
+    if (net.parentElement !== dest) dest.appendChild(net);
+  }, 300);
+
+  // Zoom e arrasto do mapa
+  let v = { x: 0, y: 0, w: 1000, h: 560 }, moved = 0;
+  const pts = new Map();
+  const apply = () => {
+    v.w = Math.min(1000, Math.max(250, v.w)); v.h = v.w * .56;
+    v.x = Math.min(1000 - v.w, Math.max(0, v.x)); v.y = Math.min(560 - v.h, Math.max(0, v.y));
+    svg.setAttribute('viewBox', `${v.x} ${v.y} ${v.w} ${v.h}`);
+  };
+  const zoom = f => {
+    const w = Math.min(1000, Math.max(250, v.w * f));
+    v.x += (v.w - w) / 2; v.y += (v.w - w) * .28; v.w = w; apply();
+  };
+  const spread = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+
+  svg.addEventListener('pointerdown', e => {
+    if (!pts.size) moved = 0;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  });
+  addEventListener('pointermove', e => {
+    const p = pts.get(e.pointerId);
+    if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    const before = pts.size === 2 && spread();
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    moved += Math.abs(dx) + Math.abs(dy);
+    if (before) { moved += 20; zoom(before / spread()); }
+    else {
+      const k = v.w / Math.min(svg.clientWidth, svg.clientHeight / .56);
+      v.x -= dx * k; v.y -= dy * k; apply();
+    }
+  });
+  ['pointerup', 'pointercancel'].forEach(t => addEventListener(t, e => pts.delete(e.pointerId)));
+  svg.addEventListener('click', e => { if (moved > 10) e.stopPropagation(); }, true);  // arrastar não seleciona
+
+  const box = document.createElement('div');
+  box.id = 'map-zoom';
+  [['+', .7], ['−', 1.4]].forEach(([label, f]) => {
+    const b = document.createElement('button');
+    b.className = 'retro-btn'; b.textContent = label; b.onclick = () => zoom(f);
+    box.appendChild(b);
+  });
+  wrap.appendChild(box);
+})();
+</script>
 </body>
 </html>
