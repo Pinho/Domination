@@ -1,0 +1,2105 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Domination Clássico</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Classic Retro Desktop Aesthetics */
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: #000099;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Classic Menu Bar */
+    .retro-menubar {
+      background: linear-gradient(180deg, #f3f3f3 0%, #dcdcdc 50%, #c8c8c8 100%);
+      border-bottom: 2px solid #7a7a7a;
+      box-shadow: inset 0 1px 0 #ffffff;
+      color: #111;
+      font-size: 13px;
+      z-index: 40;
+    }
+    .retro-menu-item {
+      padding: 4px 12px;
+      cursor: pointer;
+      position: relative;
+      border-right: 1px solid #b5b5b5;
+      transition: background 0.1s;
+    }
+    .retro-menu-item:hover {
+      background: #316ac5;
+      color: #fff;
+    }
+    .retro-dropdown {
+      display: none;
+      position: absolute;
+      top: 100%;
+      left: 0;
+      min-width: 190px;
+      background: #ece9d8;
+      border: 2px solid;
+      border-color: #ffffff #404040 #404040 #ffffff;
+      box-shadow: 3px 3px 6px rgba(0, 0, 0, 0.5);
+      color: #000;
+      z-index: 50;
+    }
+    .retro-menu-item:hover .retro-dropdown,
+    .retro-menu-item.open .retro-dropdown {
+      display: block;
+    }
+    .retro-dropdown button {
+      width: 100%;
+      text-align: left;
+      padding: 6px 12px;
+      font-size: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .retro-dropdown button:hover {
+      background: #316ac5;
+      color: #fff;
+    }
+    .retro-dropdown button:disabled {
+      color: #888;
+      cursor: not-allowed;
+    }
+
+    /* Classic Top Right Status Strip */
+    .retro-status-bar {
+      background: linear-gradient(180deg, #dcdcdc 0%, #c0c0c0 100%);
+      border: 2px solid;
+      border-color: #ffffff #555555 #555555 #ffffff;
+      box-shadow: 2px 2px 5px rgba(0,0,0,0.45);
+    }
+
+    /* Classic Retro Buttons */
+    .retro-btn {
+      background: linear-gradient(180deg, #f7f7f7 0%, #d8d8d8 100%);
+      border: 2px solid;
+      border-color: #ffffff #4a4a4a #4a4a4a #ffffff;
+      color: #111;
+      font-weight: 700;
+      font-size: 12px;
+      padding: 4px 10px;
+      cursor: pointer;
+      border-radius: 3px;
+      box-shadow: 1px 1px 2px rgba(0,0,0,0.35);
+      transition: transform 0.05s;
+    }
+    .retro-btn:hover:not(:disabled) {
+      background: linear-gradient(180deg, #ffffff 0%, #e4e4e4 100%);
+    }
+    .retro-btn:active:not(:disabled) {
+      border-color: #4a4a4a #ffffff #ffffff #4a4a4a;
+      transform: translateY(1px);
+    }
+    .retro-btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    /* Ocean Background */
+    .ocean-bg {
+      background: radial-gradient(circle at 50% 40%, #0a1ec4 0%, #000099 65%, #00005c 100%);
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Territory SVG styling */
+    .territory-path {
+      stroke: #000000;
+      stroke-width: 1.8;
+      stroke-linejoin: round;
+      cursor: pointer;
+      transition: filter 0.15s, stroke-width 0.15s, stroke 0.15s;
+    }
+    .territory-path:hover {
+      filter: brightness(1.18);
+      stroke-width: 2.6;
+    }
+    .territory-selected {
+      stroke: #ffff00 !important;
+      stroke-width: 3.5 !important;
+      filter: brightness(1.25) drop-shadow(0 0 6px rgba(255,255,0,0.9));
+    }
+    .territory-target {
+      stroke: #ff2222 !important;
+      stroke-width: 3 !important;
+      animation: pulseTarget 0.9s infinite alternate;
+    }
+    .territory-fortify {
+      stroke: #00ffff !important;
+      stroke-width: 3 !important;
+      animation: pulseFortify 0.9s infinite alternate;
+    }
+    @keyframes pulseTarget {
+      from { filter: brightness(1.0); }
+      to { filter: brightness(1.3); }
+    }
+    @keyframes pulseFortify {
+      from { filter: brightness(1.0); }
+      to { filter: brightness(1.28); }
+    }
+
+    .sea-route {
+      stroke: #e8e8ff;
+      stroke-width: 2;
+      stroke-dasharray: 5, 5;
+      opacity: 0.85;
+      pointer-events: none;
+    }
+
+    .troop-box {
+      cursor: pointer;
+      pointer-events: none;
+    }
+    .troop-rect {
+      stroke: #000;
+      stroke-width: 1.4;
+      rx: 2;
+      ry: 2;
+      filter: drop-shadow(1px 1px 1px rgba(0,0,0,0.65));
+    }
+    .troop-text {
+      font-family: 'Arial', sans-serif;
+      font-weight: 900;
+      font-size: 11px;
+      text-anchor: middle;
+      dominant-baseline: central;
+    }
+
+    /* Classic Parchment Scroll Battle Panel */
+    .parchment-panel {
+      background: linear-gradient(180deg, #e7c995 0%, #c89d5d 18%, #b38343 50%, #c9a063 85%, #8f6329 100%);
+      border: 2px solid #4a2e0b;
+      border-radius: 6px;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.7), inset 0 2px 3px rgba(255,245,220,0.5);
+      position: relative;
+    }
+    .scroll-roll {
+      width: 20px;
+      background: linear-gradient(90deg, #6e4819 0%, #b88a4a 40%, #e6c68a 60%, #7d5320 100%);
+      border: 2px solid #3d2407;
+      border-radius: 10px;
+      box-shadow: 2px 0 6px rgba(0,0,0,0.5);
+    }
+    .dice-board {
+      background: #f4f4f0;
+      border: 2px solid #6b4d23;
+      box-shadow: inset 2px 2px 5px rgba(0,0,0,0.25);
+    }
+    .die-face {
+      width: 34px;
+      height: 34px;
+      background: linear-gradient(145deg, #ffffff 0%, #e6e6e6 100%);
+      border: 2px solid #222;
+      border-radius: 5px;
+      box-shadow: 2px 2px 4px rgba(0,0,0,0.35);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      padding: 4px;
+      gap: 1px;
+    }
+    .die-face.win {
+      border-color: #16a34a;
+      background: linear-gradient(145deg, #f0fdf4 0%, #bbf7d0 100%);
+    }
+    .die-face.lose {
+      border-color: #dc2626;
+      background: linear-gradient(145deg, #fef2f2 0%, #fecaca 100%);
+    }
+    .die-rolling {
+      animation: diceShake 0.25s infinite;
+    }
+    @keyframes diceShake {
+      0% { transform: rotate(-6deg) scale(1.05); }
+      50% { transform: rotate(6deg) scale(0.95); }
+      100% { transform: rotate(-4deg) scale(1.02); }
+    }
+    .pip {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #111;
+      place-self: center;
+    }
+
+    /* Classic Retro Window Modal */
+    .retro-window {
+      background: #ece9d8;
+      border: 3px solid;
+      border-color: #ffffff #3b3b3b #3b3b3b #ffffff;
+      box-shadow: 6px 6px 24px rgba(0,0,0,0.75);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .retro-titlebar {
+      background: linear-gradient(90deg, #003c9d 0%, #2b71d6 100%);
+      color: #fff;
+      font-weight: 700;
+      font-size: 13px;
+      padding: 6px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .card-ui {
+      width: 112px;
+      background: linear-gradient(180deg, #fffdf7 0%, #efe5c8 100%);
+      border: 2px solid #5c431f;
+      border-radius: 6px;
+      padding: 6px;
+      cursor: pointer;
+      box-shadow: 2px 3px 6px rgba(0,0,0,0.35);
+      transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+    }
+    .card-ui:hover {
+      transform: translateY(-4px);
+    }
+    .card-ui.selected {
+      border-color: #eab308;
+      box-shadow: 0 0 0 3px #facc15, 0 6px 12px rgba(0,0,0,0.4);
+      transform: translateY(-6px);
+    }
+  </style>
+</head>
+<body>
+  <!-- TOP RETRO MENU BAR -->
+  <header class="retro-menubar flex items-center justify-between px-1 select-none shrink-0">
+    <div class="flex items-center">
+      <!-- Arquivo -->
+      <div class="retro-menu-item" tabindex="0">
+        Arquivo
+        <div class="retro-dropdown">
+          <button onclick="openSetupModal()"><span>Novo Jogo</span><span class="text-xs opacity-70">F2</span></button>
+          <button onclick="toggleFullScreen()"><span>Tela Cheia</span></button>
+        </div>
+      </div>
+      <!-- Ação -->
+      <div class="retro-menu-item" tabindex="0">
+        Ação
+        <div class="retro-dropdown">
+          <button id="menu-cards-btn" onclick="openCardsModal()"><span>Trocar Cartas</span><span id="menu-card-count">0</span></button>
+          <button id="menu-next-btn" onclick="handleNextPhase()"><span>Próxima Fase</span></button>
+          <button onclick="toggleLog()"><span>Mostrar/Ocultar Log</span></button>
+        </div>
+      </div>
+      <!-- Estatísticas -->
+      <div class="retro-menu-item" tabindex="0">
+        Estatísticas
+        <div class="retro-dropdown">
+          <button onclick="openStatsModal()"><span>Tabela de Jogadores</span></button>
+        </div>
+      </div>
+      <!-- Som -->
+      <div class="retro-menu-item" onclick="toggleSound()" id="sound-menu-btn">
+        Som: <span id="sound-status" class="font-bold text-green-700">ON</span>
+      </div>
+      <!-- Sobre -->
+      <div class="retro-menu-item" onclick="openRulesModal()">
+        Sobre
+      </div>
+    </div>
+
+    <div class="hidden sm:flex items-center gap-2 pr-2 text-xs font-bold text-slate-700">
+      <span>Domination Clássico</span>
+      <span class="text-slate-400">|</span>
+      <span id="top-turn-counter">Rodada 1</span>
+    </div>
+  </header>
+
+  <!-- MAIN OCEAN GAME AREA -->
+  <main class="ocean-bg flex flex-col">
+    <!-- Top-Right Player / Mode Status Bar (Matching Reference Image) -->
+    <div class="absolute top-1 right-2 z-20 flex flex-wrap items-center gap-2 justify-end">
+      <div class="retro-status-bar px-3 py-1 flex items-center gap-3 text-xs sm:text-sm font-bold">
+        <div>
+          <span class="text-slate-700">Jogador:</span>
+          <span id="hud-player" class="px-1.5 py-0.5 rounded border border-black/40 ml-1" style="background:#dc2626;color:#fff;">-</span>
+        </div>
+        <div class="h-4 w-px bg-slate-500"></div>
+        <div>
+          <span class="text-slate-700">Modo:</span>
+          <span id="hud-mode" class="text-purple-800 ml-1">Preparando</span>
+        </div>
+        <div class="h-4 w-px bg-slate-500 hidden sm:block"></div>
+        <div id="hud-reinforce-wrap" class="hidden sm:block">
+          <span class="text-slate-700">Exércitos:</span>
+          <span id="hud-reinforce" class="text-emerald-800 font-black ml-1">0</span>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="flex items-center gap-1.5">
+        <button id="btn-cards" class="retro-btn flex items-center gap-1" onclick="openCardsModal()" disabled>
+          <span>🃏 Cartas</span>
+          <span id="badge-cards" class="bg-blue-700 text-white text-[10px] px-1.5 rounded-full">0</span>
+        </button>
+        <button id="btn-next-phase" class="retro-btn" onclick="handleNextPhase()" disabled>
+          Próxima Fase ▶
+        </button>
+      </div>
+    </div>
+
+    <!-- Left Sidebar Continent Bonus Legend (Matching Reference Image) -->
+    <aside class="absolute left-2 top-1/2 -translate-y-1/2 z-20 pointer-events-none hidden md:block">
+      <div class="text-white text-xs sm:text-[13px] font-bold leading-relaxed drop-shadow-[1px_1px_2px_rgba(0,0,0,0.95)] bg-blue-950/35 px-2.5 py-2 rounded border border-white/15">
+        <div class="flex justify-between gap-3"><span style="color:#4ade80;">A. do Norte</span><span>+5</span></div>
+        <div class="flex justify-between gap-3"><span style="color:#2dd4bf;">A. do Sul</span><span>+2</span></div>
+        <div class="flex justify-between gap-3"><span style="color:#f87171;">Europa</span><span>+5</span></div>
+        <div class="flex justify-between gap-3"><span style="color:#fde047;">África</span><span>+3</span></div>
+        <div class="flex justify-between gap-3"><span style="color:#a5b4fc;">Ásia</span><span>+7</span></div>
+        <div class="flex justify-between gap-3"><span style="color:#f472b6;">Austrália</span><span>+2</span></div>
+        <div class="mt-2 pt-1.5 border-t border-white/25 text-[10px] text-blue-100">
+          <div>Próxima troca: <span id="hud-next-trade" class="text-yellow-300 font-black">+4</span></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Floating Hint / Action Banner -->
+    <div id="hud-hint" class="absolute top-12 left-1/2 -translate-x-1/2 z-20 bg-black/70 text-yellow-200 text-xs font-semibold px-3 py-1 rounded border border-yellow-400/50 shadow pointer-events-none text-center max-w-[90vw]">
+      Inicie um novo jogo para começar.
+    </div>
+
+    <!-- Collapsible Mini Log -->
+    <div id="game-log-box" class="hidden absolute right-2 top-14 z-20 w-64 max-h-40 overflow-y-auto bg-black/80 text-white text-[11px] p-2 rounded border border-white/30 shadow-lg">
+      <div class="font-bold text-yellow-300 border-b border-white/20 pb-1 mb-1">Registro de Ações</div>
+      <div id="game-log-list" class="space-y-0.5"></div>
+    </div>
+
+    <!-- INTERACTIVE SVG WORLD MAP (42 Territories) -->
+    <div class="w-full h-full flex items-center justify-center p-1 sm:p-2 pb-28 sm:pb-32">
+      <svg id="world-map" viewBox="0 0 1000 560" class="w-full h-full max-w-[1250px] drop-shadow-[0_6px_12px_rgba(0,0,0,0.65)]" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <!-- 3D Bevel / Extruded Continent Shadow -->
+          <filter id="continent-bevel" x="-5%" y="-5%" width="115%" height="115%">
+            <feDropShadow dx="3" dy="4" stdDeviation="1.2" flood-color="#1a1208" flood-opacity="0.9"/>
+          </filter>
+        </defs>
+        <g id="layer-sea-routes"></g>
+        <g id="layer-territories" filter="url(#continent-bevel)"></g>
+        <g id="layer-troops"></g>
+      </svg>
+    </div>
+
+    <!-- Hover Tooltip -->
+    <div id="map-tooltip" class="hidden fixed z-50 bg-yellow-100 text-black text-xs font-bold px-2 py-1 border border-black rounded shadow-md pointer-events-none"></div>
+
+    <!-- BOTTOM PARCHMENT SCROLL DICE BATTLE PANEL (Matching Reference Image) -->
+    <div id="battle-panel" class="absolute bottom-2 left-1/2 -translate-x-1/2 z-30 w-[96%] max-w-[760px] transition-transform duration-200">
+      <div class="parchment-panel flex items-stretch overflow-hidden">
+        <div class="scroll-roll shrink-0"></div>
+
+        <div class="flex-1 flex flex-col sm:flex-row items-center justify-between gap-2 p-2 px-3">
+          <!-- Attacker / Defender Labels -->
+          <div class="flex flex-col gap-1.5 min-w-[155px] text-xs font-bold">
+            <div class="flex items-center justify-between bg-[#e9d3a8] border border-[#6b4d23] px-2 py-1 rounded">
+              <span id="bp-atk-name" class="text-purple-900 truncate max-w-[105px]">Atacante</span>
+              <span id="bp-atk-troops" class="bg-white/80 px-1.5 rounded border border-black/30 text-[11px]">-</span>
+            </div>
+            <div class="flex items-center justify-between bg-[#e9d3a8] border border-[#6b4d23] px-2 py-1 rounded">
+              <span id="bp-def-name" class="text-red-900 truncate max-w-[105px]">Defensor</span>
+              <span id="bp-def-troops" class="bg-white/80 px-1.5 rounded border border-black/30 text-[11px]">-</span>
+            </div>
+          </div>
+
+          <!-- Dice Board -->
+          <div class="dice-board flex-1 flex flex-col gap-1.5 px-3 py-1.5 rounded min-h-[82px] justify-center items-center w-full">
+            <div id="bp-atk-dice" class="flex items-center justify-center gap-2 min-h-[34px]">
+              <span class="text-[11px] text-slate-400">Selecione um ataque no mapa</span>
+            </div>
+            <div id="bp-def-dice" class="flex items-center justify-center gap-2 min-h-[34px]"></div>
+          </div>
+
+          <!-- Results Box -->
+          <div class="bg-[#d9d6cc] border-2 border-[#6b4d23] px-2.5 py-1.5 rounded min-w-[135px] max-w-[170px] text-[11px] text-slate-900 font-semibold leading-tight shadow-inner min-h-[64px] flex items-center justify-center text-center">
+            <span id="bp-result-text">Resultados dos dados aparecerão aqui.</span>
+          </div>
+
+          <!-- Controls -->
+          <div class="flex flex-row sm:flex-col gap-1.5 shrink-0">
+            <button id="bp-roll-btn" class="retro-btn" onclick="executeAttackRoll()" disabled>🎲 Rolar</button>
+            <button id="bp-exit-btn" class="retro-btn" onclick="closeBattleSelection()">Sair</button>
+          </div>
+        </div>
+
+        <div class="scroll-roll shrink-0"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- SETUP MODAL (New Game) -->
+  <div id="modal-setup" class="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-3">
+    <div class="retro-window w-full max-w-md">
+      <div class="retro-titlebar">
+        <span>Domination Clássico - Novo Jogo</span>
+        <button onclick="closeModal('modal-setup')" class="text-white hover:text-yellow-300 font-bold">✕</button>
+      </div>
+      <div class="p-4 space-y-3 text-sm text-slate-900">
+        <div class="text-xs bg-blue-50 border border-blue-300 p-2 rounded">
+          Conquiste todos os <strong>42 territórios</strong> do mapa-múndi! Inclui sistema completo de <strong>Cartas</strong>, bônus de continentes e combate com dados.
+        </div>
+
+        <div class="space-y-2">
+          <div class="font-bold text-xs uppercase text-slate-700">Configuração dos Jogadores (3 a 4)</div>
+          <div class="grid grid-cols-1 gap-2">
+            <!-- Player 1 -->
+            <div class="flex items-center justify-between bg-white border border-slate-400 p-1.5 rounded">
+              <div class="flex items-center gap-2">
+                <span class="w-4 h-4 rounded border border-black" style="background:#d62828;"></span>
+                <input id="p1-name" type="text" value="Você" class="border border-slate-300 px-1.5 py-0.5 text-xs w-28 font-bold" />
+              </div>
+              <select id="p1-type" class="border border-slate-300 text-xs px-1.5 py-0.5">
+                <option value="human" selected>Humano</option>
+                <option value="ai">Computador</option>
+              </select>
+            </div>
+            <!-- Player 2 -->
+            <div class="flex items-center justify-between bg-white border border-slate-400 p-1.5 rounded">
+              <div class="flex items-center gap-2">
+                <span class="w-4 h-4 rounded border border-black" style="background:#9333ea;"></span>
+                <input id="p2-name" type="text" value="Computador 1" class="border border-slate-300 px-1.5 py-0.5 text-xs w-28 font-bold" />
+              </div>
+              <select id="p2-type" class="border border-slate-300 text-xs px-1.5 py-0.5">
+                <option value="ai" selected>Computador</option>
+                <option value="human">Humano</option>
+              </select>
+            </div>
+            <!-- Player 3 -->
+            <div class="flex items-center justify-between bg-white border border-slate-400 p-1.5 rounded">
+              <div class="flex items-center gap-2">
+                <span class="w-4 h-4 rounded border border-black" style="background:#059669;"></span>
+                <input id="p3-name" type="text" value="Computador 2" class="border border-slate-300 px-1.5 py-0.5 text-xs w-28 font-bold" />
+              </div>
+              <select id="p3-type" class="border border-slate-300 text-xs px-1.5 py-0.5">
+                <option value="ai" selected>Computador</option>
+                <option value="human">Humano</option>
+              </select>
+            </div>
+            <!-- Player 4 -->
+            <div class="flex items-center justify-between bg-white border border-slate-400 p-1.5 rounded">
+              <div class="flex items-center gap-2">
+                <span class="w-4 h-4 rounded border border-black" style="background:#4b5563;"></span>
+                <input id="p4-name" type="text" value="Computador 3" class="border border-slate-300 px-1.5 py-0.5 text-xs w-28 font-bold" />
+              </div>
+              <select id="p4-type" class="border border-slate-300 text-xs px-1.5 py-0.5">
+                <option value="none">Desativado</option>
+                <option value="ai" selected>Computador</option>
+                <option value="human">Humano</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-300">
+          <button class="retro-btn" onclick="startNewGame()">Iniciar Partida</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CARDS MODAL -->
+  <div id="modal-cards" class="hidden fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-3">
+    <div class="retro-window w-full max-w-xl">
+      <div class="retro-titlebar">
+        <span>Cartas de Território - <span id="cards-owner-name"></span></span>
+        <button onclick="closeModal('modal-cards')" class="text-white hover:text-yellow-300 font-bold">✕</button>
+      </div>
+      <div class="p-4 space-y-3 text-slate-900">
+        <div class="flex flex-wrap justify-between items-center text-xs bg-amber-50 border border-amber-400 p-2 rounded gap-2">
+          <div>
+            <strong>Troca atual:</strong> <span id="cards-trade-bonus" class="text-emerald-700 font-black">+4</span> exércitos<br/>
+            <span class="text-slate-600">Combine 3 iguais, 3 diferentes ou use Coringa. Território próprio ganha +2 lá!</span>
+          </div>
+          <div id="cards-force-warning" class="hidden text-red-700 font-bold bg-red-100 px-2 py-1 rounded border border-red-400">
+            Troca obrigatória (5+ cartas)!
+          </div>
+        </div>
+
+        <div id="cards-hand-container" class="flex flex-wrap justify-center gap-3 min-h-[150px] py-2">
+          <!-- Cards rendered by JS -->
+        </div>
+
+        <div class="flex justify-between items-center pt-2 border-t border-slate-300">
+          <span id="cards-selection-info" class="text-xs font-bold text-slate-700">Selecione 3 cartas.</span>
+          <div class="flex gap-2">
+            <button id="btn-trade-cards" class="retro-btn" onclick="tradeSelectedCards()" disabled>Trocar Cartas</button>
+            <button class="retro-btn" onclick="closeModal('modal-cards')">Fechar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADVANCE TROOPS MODAL (After Conquest) -->
+  <div id="modal-advance" class="hidden fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-3">
+    <div class="retro-window w-full max-w-sm">
+      <div class="retro-titlebar">
+        <span>Território Conquistado!</span>
+      </div>
+      <div class="p-4 space-y-3 text-sm text-slate-900">
+        <p id="advance-text" class="text-xs font-semibold"></p>
+        <div class="flex items-center gap-3">
+          <input id="advance-slider" type="range" min="1" max="1" value="1" class="flex-1" oninput="updateAdvanceLabel()" />
+          <span id="advance-count" class="font-black text-lg bg-white border border-black px-2 py-0.5 rounded min-w-[40px] text-center">1</span>
+        </div>
+        <div class="flex justify-end">
+          <button class="retro-btn" onclick="confirmAdvanceTroops()">Confirmar Avanço</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FORTIFY MODAL -->
+  <div id="modal-fortify" class="hidden fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-3">
+    <div class="retro-window w-full max-w-sm">
+      <div class="retro-titlebar">
+        <span>Remanejar Exércitos</span>
+        <button onclick="closeModal('modal-fortify')" class="text-white hover:text-yellow-300 font-bold">✕</button>
+      </div>
+      <div class="p-4 space-y-3 text-sm text-slate-900">
+        <p id="fortify-text" class="text-xs font-semibold"></p>
+        <div class="flex items-center gap-3">
+          <input id="fortify-slider" type="range" min="1" max="1" value="1" class="flex-1" oninput="updateFortifyLabel()" />
+          <span id="fortify-count" class="font-black text-lg bg-white border border-black px-2 py-0.5 rounded min-w-[40px] text-center">1</span>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button class="retro-btn" onclick="closeModal('modal-fortify')">Cancelar</button>
+          <button class="retro-btn" onclick="confirmFortify()">Mover</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- STATS MODAL -->
+  <div id="modal-stats" class="hidden fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-3">
+    <div class="retro-window w-full max-w-md">
+      <div class="retro-titlebar">
+        <span>Estatísticas da Partida</span>
+        <button onclick="closeModal('modal-stats')" class="text-white hover:text-yellow-300 font-bold">✕</button>
+      </div>
+      <div class="p-4">
+        <table class="w-full text-xs border-collapse bg-white border border-slate-500">
+          <thead>
+            <tr class="bg-slate-200 border-b border-slate-500">
+              <th class="p-1.5 text-left">Jogador</th>
+              <th class="p-1.5 text-center">Territórios</th>
+              <th class="p-1.5 text-center">Tropas</th>
+              <th class="p-1.5 text-center">Cartas</th>
+              <th class="p-1.5 text-center">Continentes</th>
+            </tr>
+          </thead>
+          <tbody id="stats-tbody"></tbody>
+        </table>
+        <div class="flex justify-end mt-3">
+          <button class="retro-btn" onclick="closeModal('modal-stats')">Fechar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RULES MODAL -->
+  <div id="modal-rules" class="hidden fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-3">
+    <div class="retro-window w-full max-w-md">
+      <div class="retro-titlebar">
+        <span>Sobre & Regras do Domination</span>
+        <button onclick="closeModal('modal-rules')" class="text-white hover:text-yellow-300 font-bold">✕</button>
+      </div>
+      <div class="p-4 space-y-2 text-xs text-slate-900 leading-relaxed">
+        <p><strong>1. Reforço:</strong> No início do turno você recebe tropas = <code>max(3, territórios / 3)</code> + bônus de continentes completos + trocas de cartas.</p>
+        <p><strong>2. Ataque:</strong> Selecione um território seu com <strong>2 ou mais tropas</strong> e depois um território inimigo vizinho (incluindo rotas marítimas tracejadas). O atacante rola até 3 dados e o defensor até 2.</p>
+        <p><strong>3. Cartas:</strong> Ao conquistar pelo menos 1 território no turno, você ganha 1 carta ao final da fase de ataque. Combine <strong>3 iguais</strong>, <strong>3 diferentes</strong> ou use <strong>Coringa</strong> para bônus crescentes (4, 6, 8, 10, 12, 15, +5...). Com 5 cartas a troca é obrigatória.</p>
+        <p><strong>4. Remanejamento:</strong> Mova tropas entre dois territórios seus conectados antes de passar a vez.</p>
+        <div class="flex justify-end pt-2">
+          <button class="retro-btn" onclick="closeModal('modal-rules')">Entendi</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- VICTORY MODAL -->
+  <div id="modal-victory" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3">
+    <div class="retro-window w-full max-w-sm text-center">
+      <div class="retro-titlebar">
+        <span>🏆 Fim de Jogo!</span>
+      </div>
+      <div class="p-6 space-y-4">
+        <div class="text-4xl">👑</div>
+        <h2 id="victory-text" class="text-lg font-black text-slate-900"></h2>
+        <button class="retro-btn" onclick="closeModal('modal-victory'); openSetupModal();">Jogar Novamente</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. RETRO WEB AUDIO API SOUND EFFECTS
+    // =========================================================================
+    let soundEnabled = true;
+    let audioCtx = null;
+
+    function getAudioCtx() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) audioCtx = new AudioContext();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    }
+
+    function playSound(type) {
+      if (!soundEnabled) return;
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+
+      const beep = (freq, start, dur, vol = 0.08, wave = 'square') => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = wave;
+        osc.frequency.setValueAtTime(freq, now + start);
+        gain.gain.setValueAtTime(vol, now + start);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + start + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + start);
+        osc.stop(now + start + dur);
+      };
+
+      if (type === 'click') beep(520, 0, 0.04, 0.04, 'triangle');
+      if (type === 'place') beep(340, 0, 0.07, 0.07, 'sine');
+      if (type === 'dice') {
+        beep(240, 0, 0.05, 0.06, 'square');
+        beep(360, 0.06, 0.05, 0.06, 'square');
+        beep(280, 0.12, 0.06, 0.06, 'square');
+      }
+      if (type === 'conquer') {
+        beep(440, 0, 0.09, 0.08, 'triangle');
+        beep(554, 0.09, 0.09, 0.08, 'triangle');
+        beep(659, 0.18, 0.18, 0.09, 'triangle');
+      }
+      if (type === 'card') {
+        beep(600, 0, 0.07, 0.06, 'sine');
+        beep(820, 0.08, 0.12, 0.07, 'sine');
+      }
+      if (type === 'victory') {
+        beep(523, 0, 0.12, 0.09, 'triangle');
+        beep(659, 0.13, 0.12, 0.09, 'triangle');
+        beep(784, 0.26, 0.12, 0.09, 'triangle');
+        beep(1046, 0.4, 0.35, 0.11, 'triangle');
+      }
+    }
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      const el = document.getElementById('sound-status');
+      el.textContent = soundEnabled ? 'ON' : 'OFF';
+      el.className = soundEnabled ? 'font-bold text-green-700' : 'font-bold text-red-700';
+      playSound('click');
+    }
+
+    // =========================================================================
+    // 2. WORLD MAP DATA (6 Continents, 42 Territories)
+    // =========================================================================
+    const CONTINENTS = {
+      na: { name: 'América do Norte', bonus: 5, color: '#22c55e', shades: ['#4ade80', '#22c55e', '#16a34a', '#86efac'] },
+      sa: { name: 'América do Sul', bonus: 2, color: '#0f766e', shades: ['#0d9488', '#14b8a6', '#0f766e', '#115e59'] },
+      eu: { name: 'Europa', bonus: 5, color: '#dc2626', shades: ['#ef4444', '#dc2626', '#f87171', '#b91c1c'] },
+      af: { name: 'África', bonus: 3, color: '#facc15', shades: ['#fde047', '#facc15', '#fef08a', '#eab308'] },
+      as: { name: 'Ásia', bonus: 7, color: '#818cf8', shades: ['#818cf8', '#a5b4fc', '#6366f1', '#c7d2fe'] },
+      oc: { name: 'Austrália', bonus: 2, color: '#ec4899', shades: ['#f472b6', '#ec4899', '#f9a8d4', '#db2777'] }
+    };
+
+    // 42 Territories with stylized polygon paths closely matching the classic Risk/Domination map
+    const TERRITORIES = [
+      // América do Norte (9)
+      { id: 'alaska', name: 'Alasca', cont: 'na', cx: 88, cy: 108, path: 'M 45,92 L 95,70 L 122,82 L 122,126 L 98,136 L 62,128 L 45,112 Z', adj: ['nw_territory', 'alberta', 'kamchatka'] },
+      { id: 'nw_territory', name: 'Território Noroeste', cont: 'na', cx: 175, cy: 102, path: 'M 122,82 L 210,72 L 258,92 L 258,125 L 122,126 Z', adj: ['alaska', 'alberta', 'ontario', 'greenland'] },
+      { id: 'greenland', name: 'Groenlândia', cont: 'na', cx: 405, cy: 74, path: 'M 365,30 L 445,28 L 468,68 L 420,126 L 385,108 L 352,72 Z', adj: ['nw_territory', 'ontario', 'quebec', 'iceland'] },
+      { id: 'alberta', name: 'Alberta', cont: 'na', cx: 145, cy: 150, path: 'M 102,126 L 195,126 L 195,172 L 106,172 L 98,148 Z', adj: ['alaska', 'nw_territory', 'ontario', 'west_us'] },
+      { id: 'ontario', name: 'Ontário', cont: 'na', cx: 225, cy: 152, path: 'M 195,126 L 260,125 L 270,152 L 258,176 L 195,172 Z', adj: ['nw_territory', 'alberta', 'quebec', 'greenland', 'west_us', 'east_us'] },
+      { id: 'quebec', name: 'Quebec', cont: 'na', cx: 300, cy: 158, path: 'M 260,125 L 325,112 L 352,148 L 326,184 L 272,178 L 258,176 Z', adj: ['ontario', 'greenland', 'east_us'] },
+      { id: 'west_us', name: 'Oeste dos EUA', cont: 'na', cx: 155, cy: 202, path: 'M 106,172 L 208,172 L 208,230 L 118,228 L 96,200 Z', adj: ['alberta', 'ontario', 'east_us', 'central_am'] },
+      { id: 'east_us', name: 'Leste dos EUA', cont: 'na', cx: 245, cy: 204, path: 'M 208,172 L 276,178 L 306,200 L 274,234 L 208,230 Z', adj: ['ontario', 'quebec', 'west_us', 'central_am'] },
+      { id: 'central_am', name: 'América Central', cont: 'na', cx: 170, cy: 256, path: 'M 118,228 L 210,230 L 216,258 L 202,286 L 160,264 Z', adj: ['west_us', 'east_us', 'venezuela'] },
+
+      // América do Sul (4)
+      { id: 'venezuela', name: 'Venezuela', cont: 'sa', cx: 204, cy: 306, path: 'M 158,288 L 238,288 L 254,316 L 182,324 L 154,312 Z', adj: ['central_am', 'peru', 'brazil'] },
+      { id: 'peru', name: 'Peru', cont: 'sa', cx: 174, cy: 358, path: 'M 154,312 L 194,324 L 222,380 L 178,398 L 146,362 Z', adj: ['venezuela', 'brazil', 'argentina'] },
+      { id: 'brazil', name: 'Brasil', cont: 'sa', cx: 254, cy: 356, path: 'M 194,324 L 254,316 L 316,348 L 284,412 L 232,406 L 218,376 Z', adj: ['venezuela', 'peru', 'argentina', 'north_af'] },
+      { id: 'argentina', name: 'Argentina', cont: 'sa', cx: 196, cy: 432, path: 'M 178,398 L 232,406 L 212,480 L 168,488 L 160,446 Z', adj: ['peru', 'brazil'] },
+
+      // Europa (7)
+      { id: 'iceland', name: 'Islândia', cont: 'eu', cx: 438, cy: 145, path: 'M 418,132 L 456,132 L 458,158 L 420,158 Z', adj: ['greenland', 'great_britain', 'scandinavia'] },
+      { id: 'scandinavia', name: 'Escandinávia', cont: 'eu', cx: 500, cy: 158, path: 'M 476,120 L 528,118 L 538,170 L 494,200 L 468,174 Z', adj: ['iceland', 'great_britain', 'north_eu', 'ukraine'] },
+      { id: 'great_britain', name: 'Grã-Bretanha', cont: 'eu', cx: 432, cy: 204, path: 'M 414,186 L 448,184 L 454,220 L 418,224 Z', adj: ['iceland', 'scandinavia', 'north_eu', 'west_eu'] },
+      { id: 'north_eu', name: 'Europa do Norte', cont: 'eu', cx: 492, cy: 218, path: 'M 464,198 L 526,198 L 528,236 L 466,238 Z', adj: ['scandinavia', 'great_britain', 'west_eu', 'south_eu', 'ukraine'] },
+      { id: 'west_eu', name: 'Europa Ocidental', cont: 'eu', cx: 436, cy: 256, path: 'M 408,238 L 466,238 L 464,274 L 404,278 Z', adj: ['great_britain', 'north_eu', 'south_eu', 'north_af'] },
+      { id: 'south_eu', name: 'Europa do Sul', cont: 'eu', cx: 502, cy: 258, path: 'M 466,238 L 534,236 L 542,270 L 490,282 L 466,268 Z', adj: ['north_eu', 'west_eu', 'ukraine', 'north_af', 'egypt', 'middle_east'] },
+      { id: 'ukraine', name: 'Ucrânia', cont: 'eu', cx: 575, cy: 194, path: 'M 528,118 L 626,112 L 642,162 L 602,258 L 536,248 L 526,198 Z', adj: ['scandinavia', 'north_eu', 'south_eu', 'ural', 'afghanistan', 'middle_east'] },
+
+      // África (6)
+      { id: 'north_af', name: 'África do Norte', cont: 'af', cx: 432, cy: 332, path: 'M 362,302 L 424,284 L 486,312 L 478,376 L 402,380 L 360,342 Z', adj: ['brazil', 'west_eu', 'south_eu', 'egypt', 'east_af', 'congo'] },
+      { id: 'egypt', name: 'Egito', cont: 'af', cx: 510, cy: 314, path: 'M 480,290 L 542,292 L 546,336 L 484,336 Z', adj: ['south_eu', 'north_af', 'east_af', 'middle_east'] },
+      { id: 'congo', name: 'Congo', cont: 'af', cx: 486, cy: 386, path: 'M 438,370 L 516,368 L 522,408 L 448,412 Z', adj: ['north_af', 'east_af', 'south_af'] },
+      { id: 'east_af', name: 'África Oriental', cont: 'af', cx: 546, cy: 368, path: 'M 512,336 L 578,338 L 568,408 L 520,404 Z', adj: ['egypt', 'north_af', 'congo', 'south_af', 'madagascar', 'middle_east'] },
+      { id: 'south_af', name: 'África do Sul', cont: 'af', cx: 500, cy: 436, path: 'M 450,412 L 540,412 L 522,468 L 472,464 Z', adj: ['congo', 'east_af', 'madagascar'] },
+      { id: 'madagascar', name: 'Madagascar', cont: 'af', cx: 586, cy: 436, path: 'M 574,408 L 598,408 L 594,462 L 572,458 Z', adj: ['east_af', 'south_af'] },
+
+      // Ásia (12)
+      { id: 'ural', name: 'Urais', cont: 'as', cx: 668, cy: 158, path: 'M 632,102 L 700,96 L 712,188 L 642,202 Z', adj: ['ukraine', 'siberia', 'china', 'afghanistan'] },
+      { id: 'siberia', name: 'Sibéria', cont: 'as', cx: 742, cy: 122, path: 'M 700,72 L 788,70 L 792,168 L 712,174 Z', adj: ['ural', 'yakutsk', 'irkutsk', 'mongolia', 'china'] },
+      { id: 'yakutsk', name: 'Yakutsk', cont: 'as', cx: 822, cy: 96, path: 'M 788,70 L 866,68 L 868,128 L 792,126 Z', adj: ['siberia', 'kamchatka', 'irkutsk'] },
+      { id: 'kamchatka', name: 'Kamchatka', cont: 'as', cx: 904, cy: 112, path: 'M 866,68 L 948,80 L 950,148 L 868,144 Z', adj: ['yakutsk', 'irkutsk', 'mongolia', 'japan', 'alaska'] },
+      { id: 'irkutsk', name: 'Irkutsk', cont: 'as', cx: 816, cy: 158, path: 'M 792,126 L 868,128 L 866,186 L 792,182 Z', adj: ['siberia', 'yakutsk', 'kamchatka', 'mongolia'] },
+      { id: 'afghanistan', name: 'Afeganistão', cont: 'as', cx: 642, cy: 232, path: 'M 602,200 L 686,202 L 690,264 L 604,264 Z', adj: ['ukraine', 'ural', 'china', 'india', 'middle_east'] },
+      { id: 'mongolia', name: 'Mongólia', cont: 'as', cx: 808, cy: 210, path: 'M 762,182 L 866,186 L 870,234 L 768,236 Z', adj: ['siberia', 'irkutsk', 'kamchatka', 'japan', 'china'] },
+      { id: 'japan', name: 'Japão', cont: 'as', cx: 912, cy: 226, path: 'M 896,188 L 924,188 L 930,256 L 900,262 Z', adj: ['kamchatka', 'mongolia'] },
+      { id: 'middle_east', name: 'Oriente Médio', cont: 'as', cx: 598, cy: 294, path: 'M 548,266 L 634,264 L 650,316 L 568,326 Z', adj: ['south_eu', 'ukraine', 'afghanistan', 'india', 'egypt', 'east_af'] },
+      { id: 'india', name: 'Índia', cont: 'as', cx: 696, cy: 300, path: 'M 650,264 L 742,268 L 722,340 L 664,334 Z', adj: ['middle_east', 'afghanistan', 'china', 'siam'] },
+      { id: 'china', name: 'China', cont: 'as', cx: 768, cy: 266, path: 'M 686,202 L 766,202 L 842,238 L 832,298 L 742,296 L 690,264 Z', adj: ['ural', 'siberia', 'mongolia', 'afghanistan', 'india', 'siam'] },
+      { id: 'siam', name: 'Sião', cont: 'as', cx: 786, cy: 326, path: 'M 744,296 L 818,298 L 816,356 L 760,354 Z', adj: ['india', 'china', 'indonesia'] },
+
+      // Oceania / Austrália (4)
+      { id: 'indonesia', name: 'Indonésia', cont: 'oc', cx: 806, cy: 392, path: 'M 762,374 L 848,376 L 844,412 L 768,408 Z', adj: ['siam', 'new_guinea', 'west_aus'] },
+      { id: 'new_guinea', name: 'Nova Guiné', cont: 'oc', cx: 892, cy: 386, path: 'M 862,366 L 926,374 L 922,404 L 860,398 Z', adj: ['indonesia', 'west_aus', 'east_aus'] },
+      { id: 'west_aus', name: 'Austrália Ocidental', cont: 'oc', cx: 834, cy: 452, path: 'M 792,424 L 872,426 L 872,486 L 790,480 Z', adj: ['indonesia', 'new_guinea', 'east_aus'] },
+      { id: 'east_aus', name: 'Austrália Oriental', cont: 'oc', cx: 904, cy: 452, path: 'M 872,426 L 938,426 L 930,488 L 872,486 Z', adj: ['new_guinea', 'west_aus'] }
+    ];
+
+    const SEA_ROUTES = [
+      ['alaska', 'kamchatka', 'M 45,102 L 10,102 M 990,102 L 948,102'],
+      ['greenland', 'iceland', 'M 432,102 L 436,132'],
+      ['nw_territory', 'greenland', 'M 258,92 L 352,65'],
+      ['quebec', 'greenland', 'M 332,126 L 372,96'],
+      ['iceland', 'great_britain', 'M 436,158 L 432,186'],
+      ['iceland', 'scandinavia', 'M 458,145 L 476,145'],
+      ['brazil', 'north_af', 'M 308,358 L 362,334'],
+      ['west_eu', 'north_af', 'M 430,278 L 424,290'],
+      ['south_eu', 'egypt', 'M 510,280 L 510,290'],
+      ['east_af', 'madagascar', 'M 566,404 L 574,418'],
+      ['south_af', 'madagascar', 'M 538,442 L 572,442'],
+      ['kamchatka', 'japan', 'M 918,148 L 912,188'],
+      ['mongolia', 'japan', 'M 870,224 L 896,224'],
+      ['siam', 'indonesia', 'M 792,354 L 798,374'],
+      ['indonesia', 'new_guinea', 'M 848,390 L 862,386'],
+      ['indonesia', 'west_aus', 'M 812,410 L 820,424'],
+      ['new_guinea', 'east_aus', 'M 902,402 L 904,426']
+    ];
+
+    const TERR_MAP = Object.fromEntries(TERRITORIES.map(t => [t.id, t]));
+
+    // =========================================================================
+    // 3. GAME STATE
+    // =========================================================================
+    let state = {
+      players: [],
+      turnIndex: 0,
+      round: 1,
+      phase: 'SETUP', // REINFORCE | ATTACK | FORTIFY | GAMEOVER
+      reinforcementsLeft: 0,
+      selectedFrom: null,
+      selectedTo: null,
+      conqueredThisTurn: false,
+      fortifiedThisTurn: false,
+      deck: [],
+      tradeCount: 0,
+      selectedCardIds: [],
+      pendingAdvance: null,
+      pendingFortify: null,
+      territories: {}, // id -> { owner, troops }
+      aiBusy: false
+    };
+
+    const TRADE_BONUSES = [4, 6, 8, 10, 12, 15];
+    function getNextTradeBonus() {
+      if (state.tradeCount < TRADE_BONUSES.length) return TRADE_BONUSES[state.tradeCount];
+      return 15 + (state.tradeCount - (TRADE_BONUSES.length - 1)) * 5;
+    }
+
+    const CARD_SYMBOLS = [
+      { key: 'infantry', label: 'Infantaria', icon: '🪖' },
+      { key: 'cavalry', label: 'Cavalaria', icon: '🐎' },
+      { key: 'artillery', label: 'Artilharia', icon: '💣' }
+    ];
+
+    // =========================================================================
+    // 4. INITIALIZATION & MAP RENDERING
+    // =========================================================================
+    function buildDeck() {
+      const deck = [];
+      TERRITORIES.forEach((t, idx) => {
+        const sym = CARD_SYMBOLS[idx % 3];
+        deck.push({
+          id: 'card_' + t.id,
+          terrId: t.id,
+          terrName: t.name,
+          symbol: sym.key,
+          label: sym.label,
+          icon: sym.icon
+        });
+      });
+      // Add 2 Wild Cards (Coringas)
+      deck.push({ id: 'card_wild_1', terrId: null, terrName: 'Coringa', symbol: 'wild', label: 'Coringa', icon: '🃏' });
+      deck.push({ id: 'card_wild_2', terrId: null, terrName: 'Coringa', symbol: 'wild', label: 'Coringa', icon: '🃏' });
+      return shuffle(deck);
+    }
+
+    function shuffle(arr) {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function renderStaticMap() {
+      const seaLayer = document.getElementById('layer-sea-routes');
+      seaLayer.innerHTML = '';
+      SEA_ROUTES.forEach(r => {
+        const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        p.setAttribute('d', r[2]);
+        p.setAttribute('class', 'sea-route');
+        seaLayer.appendChild(p);
+      });
+
+      const terrLayer = document.getElementById('layer-territories');
+      const troopLayer = document.getElementById('layer-troops');
+      terrLayer.innerHTML = '';
+      troopLayer.innerHTML = '';
+
+      TERRITORIES.forEach((t, idx) => {
+        const cont = CONTINENTS[t.cont];
+        const shade = cont.shades[idx % cont.shades.length];
+
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('id', 'path-' + t.id);
+        path.setAttribute('d', t.path);
+        path.setAttribute('fill', shade);
+        path.setAttribute('class', 'territory-path');
+        path.addEventListener('click', () => handleTerritoryClick(t.id));
+        path.addEventListener('mouseenter', (e) => showTooltip(e, t.id));
+        path.addEventListener('mousemove', (e) => moveTooltip(e));
+        path.addEventListener('mouseleave', hideTooltip);
+        terrLayer.appendChild(path);
+
+        // Troop Square (Matching Reference Image)
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.setAttribute('id', 'troop-' + t.id);
+        g.setAttribute('class', 'troop-box');
+
+        const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        rect.setAttribute('x', t.cx - 12);
+        rect.setAttribute('y', t.cy - 9);
+        rect.setAttribute('width', 24);
+        rect.setAttribute('height', 18);
+        rect.setAttribute('class', 'troop-rect');
+        rect.setAttribute('fill', '#ffffff');
+
+        const txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        txt.setAttribute('x', t.cx);
+        txt.setAttribute('y', t.cy);
+        txt.setAttribute('class', 'troop-text');
+        txt.setAttribute('fill', '#000000');
+        txt.textContent = '1';
+
+        g.appendChild(rect);
+        g.appendChild(txt);
+        troopLayer.appendChild(g);
+      });
+    }
+
+    function updateMapVisuals() {
+      const current = getCurrentPlayer();
+      const canTargetAttack = current && state.phase === 'ATTACK' && state.selectedFrom && !state.selectedTo;
+      const canTargetFortify = current && state.phase === 'FORTIFY' && state.selectedFrom;
+
+      TERRITORIES.forEach(t => {
+        const data = state.territories[t.id];
+        if (!data) return;
+        const owner = state.players[data.owner];
+        const pathEl = document.getElementById('path-' + t.id);
+        const troopGroup = document.getElementById('troop-' + t.id);
+        const rect = troopGroup.querySelector('rect');
+        const txt = troopGroup.querySelector('text');
+
+        rect.setAttribute('fill', owner.color);
+        txt.setAttribute('fill', owner.textColor || '#ffffff');
+        txt.textContent = data.troops;
+
+        pathEl.classList.remove('territory-selected', 'territory-target', 'territory-fortify');
+        if (state.selectedFrom === t.id) {
+          pathEl.classList.add('territory-selected');
+        } else if (state.selectedTo === t.id) {
+          pathEl.classList.add('territory-target');
+        } else if (canTargetAttack && t.adj.includes(state.selectedFrom) && data.owner !== state.turnIndex) {
+          // Highlight valid attack targets
+          if (state.territories[state.selectedFrom].troops > 1) {
+            pathEl.classList.add('territory-target');
+          }
+        } else if (canTargetFortify && data.owner === state.turnIndex && areConnectedFriendly(state.selectedFrom, t.id, state.turnIndex)) {
+          pathEl.classList.add('territory-fortify');
+        }
+      });
+    }
+
+    function showTooltip(e, id) {
+      const t = TERR_MAP[id];
+      const d = state.territories[id];
+      if (!d) return;
+      const owner = state.players[d.owner];
+      const tip = document.getElementById('map-tooltip');
+      tip.innerHTML = `${t.name} <span class="text-slate-600">(${CONTINENTS[t.cont].name})</span><br/>Dono: <span style="color:${owner.color};">${owner.name}</span> | Tropas: <strong>${d.troops}</strong>`;
+      tip.classList.remove('hidden');
+      moveTooltip(e);
+    }
+    function moveTooltip(e) {
+      const tip = document.getElementById('map-tooltip');
+      tip.style.left = (e.clientX + 14) + 'px';
+      tip.style.top = (e.clientY + 14) + 'px';
+    }
+    function hideTooltip() {
+      document.getElementById('map-tooltip').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // 5. START GAME & TURN MANAGEMENT
+    // =========================================================================
+    function startNewGame() {
+      playSound('click');
+      const configs = [
+        { id: 0, name: document.getElementById('p1-name').value.trim() || 'Você', type: document.getElementById('p1-type').value, color: '#d62828', textColor: '#fff' },
+        { id: 1, name: document.getElementById('p2-name').value.trim() || 'Computador 1', type: document.getElementById('p2-type').value, color: '#9333ea', textColor: '#fff' },
+        { id: 2, name: document.getElementById('p3-name').value.trim() || 'Computador 2', type: document.getElementById('p3-type').value, color: '#059669', textColor: '#fff' },
+        { id: 3, name: document.getElementById('p4-name').value.trim() || 'Computador 3', type: document.getElementById('p4-type').value, color: '#4b5563', textColor: '#fff' }
+      ].filter(p => p.type !== 'none');
+
+      if (configs.length < 2) {
+        configs.push({ id: 1, name: 'Computador 1', type: 'ai', color: '#9333ea', textColor: '#fff' });
+      }
+
+      state.players = configs.map((c, idx) => ({ ...c, id: idx, cards: [], eliminated: false }));
+      state.turnIndex = 0;
+      state.round = 1;
+      state.tradeCount = 0;
+      state.deck = buildDeck();
+      state.territories = {};
+      state.selectedFrom = null;
+      state.selectedTo = null;
+      state.aiBusy = false;
+      state.rolling = false;
+      state.pendingAdvance = null;
+      state.gameId = (state.gameId || 0) + 1;
+
+      // Distribute 42 territories randomly
+      const shuffledIds = shuffle(TERRITORIES.map(t => t.id));
+      shuffledIds.forEach((id, i) => {
+        state.territories[id] = { owner: i % state.players.length, troops: 1 };
+      });
+
+      // Add extra initial armies per player
+      const startTotal = state.players.length === 2 ? 32 : state.players.length === 3 ? 28 : 24;
+      state.players.forEach(p => {
+        const owned = getPlayerTerritories(p.id);
+        let extra = Math.max(0, startTotal - owned.length);
+        while (extra > 0) {
+          const randId = owned[Math.floor(Math.random() * owned.length)];
+          state.territories[randId].troops++;
+          extra--;
+        }
+      });
+
+      closeModal('modal-setup');
+      document.getElementById('game-log-list').innerHTML = '';
+      addLog('Partida iniciada com ' + state.players.length + ' jogadores!');
+      resetBattlePanel();
+      beginTurn();
+    }
+
+    function getCurrentPlayer() {
+      return state.players[state.turnIndex];
+    }
+
+    function getPlayerTerritories(pid) {
+      return TERRITORIES.filter(t => state.territories[t.id]?.owner === pid).map(t => t.id);
+    }
+
+    function getOwnedContinents(pid) {
+      const owned = [];
+      for (const [ckey, c] of Object.entries(CONTINENTS)) {
+        const allInCont = TERRITORIES.filter(t => t.cont === ckey);
+        if (allInCont.every(t => state.territories[t.id].owner === pid)) {
+          owned.push(ckey);
+        }
+      }
+      return owned;
+    }
+
+    function calculateReinforcements(pid) {
+      const tCount = getPlayerTerritories(pid).length;
+      const base = Math.max(3, Math.floor(tCount / 3));
+      const contBonus = getOwnedContinents(pid).reduce((acc, k) => acc + CONTINENTS[k].bonus, 0);
+      return base + contBonus;
+    }
+
+    function beginTurn() {
+      const p = getCurrentPlayer();
+      if (p.eliminated || getPlayerTerritories(p.id).length === 0) {
+        p.eliminated = true;
+        advanceToNextPlayer();
+        return;
+      }
+
+      state.phase = 'REINFORCE';
+      state.selectedFrom = null;
+      state.selectedTo = null;
+      state.conqueredThisTurn = false;
+      state.fortifiedThisTurn = false;
+      state.reinforcementsLeft = calculateReinforcements(p.id);
+
+      addLog(`--- Turno de ${p.name}: +${state.reinforcementsLeft} exércitos ---`);
+      updateHUD();
+      updateMapVisuals();
+
+      if (p.type === 'ai') {
+        runAITurn();
+      } else if (p.cards.length >= 5) {
+        openCardsModal(true);
+      }
+    }
+
+    function advanceToNextPlayer() {
+      let next = (state.turnIndex + 1) % state.players.length;
+      if (next <= state.turnIndex) state.round++;
+      state.turnIndex = next;
+      beginTurn();
+    }
+
+    function handleNextPhase() {
+      const p = getCurrentPlayer();
+      if (!p || p.type === 'ai' || state.aiBusy || state.rolling) return;
+      playSound('click');
+
+      if (state.phase === 'REINFORCE') {
+        if (p.cards.length >= 5) {
+          openCardsModal(true);
+          return;
+        }
+        if (state.reinforcementsLeft > 0) {
+          setHint(`Distribua todos os ${state.reinforcementsLeft} exércitos antes de atacar!`);
+          return;
+        }
+        state.phase = 'ATTACK';
+        state.selectedFrom = null;
+        state.selectedTo = null;
+        addLog(`${p.name} entrou na fase de Ataque.`);
+      } else if (state.phase === 'ATTACK') {
+        if (state.conqueredThisTurn) drawCardForPlayer(p.id);
+        state.phase = 'FORTIFY';
+        state.selectedFrom = null;
+        state.selectedTo = null;
+        resetBattlePanel();
+        addLog(`${p.name} entrou na fase de Remanejamento.`);
+      } else if (state.phase === 'FORTIFY') {
+        advanceToNextPlayer();
+        return;
+      }
+      updateHUD();
+      updateMapVisuals();
+    }
+
+    // =========================================================================
+    // 6. USER MAP INTERACTION
+    // =========================================================================
+    function handleTerritoryClick(id) {
+      const p = getCurrentPlayer();
+      if (!p || p.type === 'ai' || state.aiBusy || state.rolling || state.phase === 'GAMEOVER') return;
+      if (state.phase === 'REINFORCE' && p.cards.length >= 5) { openCardsModal(true); return; }
+      const data = state.territories[id];
+
+      if (state.phase === 'REINFORCE') {
+        if (data.owner === p.id && state.reinforcementsLeft > 0) {
+          data.troops++;
+          state.reinforcementsLeft--;
+          playSound('place');
+          updateHUD();
+          updateMapVisuals();
+          if (state.reinforcementsLeft === 0) {
+            setHint('Exércitos posicionados! Clique em "Próxima Fase ▶" para Atacar.');
+          }
+        }
+        return;
+      }
+
+      if (state.phase === 'ATTACK') {
+        if (data.owner === p.id) {
+          if (data.troops > 1) {
+            state.selectedFrom = id;
+            state.selectedTo = null;
+            playSound('click');
+            resetBattlePanel();
+            setHint(`Origem: ${TERR_MAP[id].name}. Agora clique em um território inimigo vizinho.`);
+          } else {
+            setHint(`${TERR_MAP[id].name} precisa de pelo menos 2 tropas para atacar!`);
+          }
+        } else if (state.selectedFrom && TERR_MAP[state.selectedFrom].adj.includes(id)) {
+          if (state.territories[state.selectedFrom].troops > 1) {
+            state.selectedTo = id;
+            playSound('click');
+            setupBattlePanel(state.selectedFrom, state.selectedTo);
+          }
+        }
+        updateMapVisuals();
+        return;
+      }
+
+      if (state.phase === 'FORTIFY') {
+        if (state.fortifiedThisTurn) {
+          setHint('Você já remanejou neste turno. Clique em "Próxima Fase ▶".');
+          return;
+        }
+        if (!state.selectedFrom) {
+          if (data.owner === p.id && data.troops > 1) {
+            state.selectedFrom = id;
+            playSound('click');
+            setHint(`Selecione outro território seu conectado a ${TERR_MAP[id].name}.`);
+          }
+        } else if (state.selectedFrom === id) {
+          state.selectedFrom = null;
+          setHint('Selecione um território de origem com 2+ tropas.');
+        } else if (data.owner === p.id && areConnectedFriendly(state.selectedFrom, id, p.id)) {
+          openFortifyModal(state.selectedFrom, id);
+        } else if (data.owner === p.id && data.troops > 1) {
+          state.selectedFrom = id;
+          setHint(`Selecione outro território seu conectado a ${TERR_MAP[id].name}.`);
+        }
+        updateMapVisuals();
+      }
+    }
+
+    function areConnectedFriendly(fromId, toId, pid) {
+      if (fromId === toId) return false;
+      const visited = new Set([fromId]);
+      const queue = [fromId];
+      while (queue.length > 0) {
+        const curr = queue.shift();
+        for (const n of TERR_MAP[curr].adj) {
+          if (n === toId && state.territories[n].owner === pid) return true;
+          if (!visited.has(n) && state.territories[n].owner === pid) {
+            visited.add(n);
+            queue.push(n);
+          }
+        }
+      }
+      return false;
+    }
+
+    // =========================================================================
+    // 7. PARCHMENT DICE BATTLE PANEL & COMBAT LOGIC
+    // =========================================================================
+    function renderDieHTML(val, status = '', rolling = false) {
+      const pipMap = {
+        1: [4],
+        2: [0, 8],
+        3: [0, 4, 8],
+        4: [0, 2, 6, 8],
+        5: [0, 2, 4, 6, 8],
+        6: [0, 2, 3, 5, 6, 8]
+      };
+      const active = pipMap[val] || [];
+      let cells = '';
+      for (let i = 0; i < 9; i++) {
+        cells += active.includes(i) ? '<span class="pip"></span>' : '<span></span>';
+      }
+      return `<div class="die-face ${status} ${rolling ? 'die-rolling' : ''}">${cells}</div>`;
+    }
+
+    function setupBattlePanel(fromId, toId) {
+      const fromData = state.territories[fromId];
+      const toData = state.territories[toId];
+      const atkP = state.players[fromData.owner];
+      const defP = state.players[toData.owner];
+
+      document.getElementById('bp-atk-name').textContent = `${atkP.name} (${TERR_MAP[fromId].name})`;
+      document.getElementById('bp-atk-name').style.color = atkP.color;
+      document.getElementById('bp-atk-troops').textContent = fromData.troops;
+
+      document.getElementById('bp-def-name').textContent = `${defP.name} (${TERR_MAP[toId].name})`;
+      document.getElementById('bp-def-name').style.color = defP.color;
+      document.getElementById('bp-def-troops').textContent = toData.troops;
+
+      document.getElementById('bp-atk-dice').innerHTML = '<span class="text-[11px] text-slate-600 font-bold">Pronto para rolar!</span>';
+      document.getElementById('bp-def-dice').innerHTML = '';
+      document.getElementById('bp-result-text').textContent = 'Clique em "Rolar" para atacar.';
+      document.getElementById('bp-roll-btn').disabled = (atkP.type !== 'human' || fromData.troops <= 1);
+    }
+
+    function resetBattlePanel() {
+      document.getElementById('bp-atk-name').textContent = 'Atacante';
+      document.getElementById('bp-atk-troops').textContent = '-';
+      document.getElementById('bp-def-name').textContent = 'Defensor';
+      document.getElementById('bp-def-troops').textContent = '-';
+      document.getElementById('bp-atk-dice').innerHTML = '<span class="text-[11px] text-slate-400">Selecione um ataque no mapa</span>';
+      document.getElementById('bp-def-dice').innerHTML = '';
+      document.getElementById('bp-result-text').textContent = 'Resultados dos dados aparecerão aqui.';
+      document.getElementById('bp-roll-btn').disabled = true;
+    }
+
+    function closeBattleSelection() {
+      state.selectedTo = null;
+      resetBattlePanel();
+      updateMapVisuals();
+    }
+
+    function rollDice(n) {
+      return Array.from({ length: n }, () => Math.floor(Math.random() * 6) + 1).sort((a, b) => b - a);
+    }
+
+    async function executeAttackRoll(isAI = false) {
+      const fromId = state.selectedFrom;
+      const toId = state.selectedTo;
+      if (!fromId || !toId) return null;
+
+      const fromData = state.territories[fromId];
+      const toData = state.territories[toId];
+      if (fromData.troops <= 1 || fromData.owner === toData.owner) return null;
+
+      const atkCount = Math.min(3, fromData.troops - 1);
+      const defCount = Math.min(2, toData.troops);
+
+      playSound('dice');
+      document.getElementById('bp-roll-btn').disabled = true;
+
+      // Short rolling animation
+      document.getElementById('bp-atk-dice').innerHTML = Array.from({ length: atkCount }, () => renderDieHTML(Math.ceil(Math.random() * 6), '', true)).join('');
+      document.getElementById('bp-def-dice').innerHTML = Array.from({ length: defCount }, () => renderDieHTML(Math.ceil(Math.random() * 6), '', true)).join('');
+
+      const gid = state.gameId;
+      state.rolling = true;
+      await new Promise(r => setTimeout(r, isAI ? 220 : 280));
+      if (gid !== state.gameId) return null;
+      state.rolling = false;
+
+      const atkDice = rollDice(atkCount);
+      const defDice = rollDice(defCount);
+
+      let atkLoss = 0;
+      let defLoss = 0;
+      const comparisons = Math.min(atkCount, defCount);
+
+      const atkHtml = [];
+      const defHtml = [];
+
+      for (let i = 0; i < atkCount; i++) {
+        let status = '';
+        if (i < comparisons) {
+          if (atkDice[i] > defDice[i]) { status = 'win'; defLoss++; }
+          else { status = 'lose'; atkLoss++; }
+        }
+        atkHtml.push(renderDieHTML(atkDice[i], status));
+      }
+      for (let i = 0; i < defCount; i++) {
+        let status = '';
+        if (i < comparisons) {
+          status = (atkDice[i] > defDice[i]) ? 'lose' : 'win';
+        }
+        defHtml.push(renderDieHTML(defDice[i], status));
+      }
+
+      document.getElementById('bp-atk-dice').innerHTML = atkHtml.join('');
+      document.getElementById('bp-def-dice').innerHTML = defHtml.join('');
+
+      fromData.troops -= atkLoss;
+      toData.troops -= defLoss;
+
+      document.getElementById('bp-atk-troops').textContent = fromData.troops;
+      document.getElementById('bp-def-troops').textContent = toData.troops;
+
+      const atkP = state.players[fromData.owner];
+      const defP = state.players[toData.owner];
+
+      let msg = `Atacante perdeu ${atkLoss} | Defensor perdeu ${defLoss}`;
+      let conquered = false;
+
+      if (toData.troops <= 0) {
+        conquered = true;
+        playSound('conquer');
+        toData.owner = fromData.owner;
+        state.conqueredThisTurn = true;
+        msg = `${atkP.name} conquistou ${TERR_MAP[toId].name}!`;
+        addLog(msg);
+
+        // Check if defender is eliminated
+        if (getPlayerTerritories(defP.id).length === 0) {
+          defP.eliminated = true;
+          addLog(`💀 ${defP.name} foi eliminado! Suas cartas foram transferidas.`);
+          if (defP.cards.length > 0) {
+            atkP.cards.push(...defP.cards);
+            defP.cards = [];
+          }
+        }
+
+        if (isAI) {
+          const move = Math.max(1, fromData.troops - 1);
+          const actualMove = Math.min(move, fromData.troops - 1);
+          fromData.troops -= actualMove;
+          toData.troops = actualMove;
+        } else {
+          // Move at least atkCount (or available) troops
+          const minMove = Math.min(atkCount, fromData.troops - 1);
+          const maxMove = fromData.troops - 1;
+          if (minMove === maxMove) {
+            fromData.troops -= minMove;
+            toData.troops = minMove;
+          } else {
+            openAdvanceModal(fromId, toId, minMove, maxMove);
+          }
+        }
+
+        if (checkVictory(atkP.id)) return { conquered: true };
+        if (!isAI && atkP.cards.length >= 6) {
+          state.phase = 'REINFORCE';
+          if (!state.pendingAdvance) openCardsModal(true);
+        }
+      } else {
+        addLog(`${atkP.name} → ${TERR_MAP[toId].name}: -${atkLoss} atk / -${defLoss} def`);
+      }
+
+      document.getElementById('bp-result-text').textContent = msg;
+      updateMapVisuals();
+      updateHUD();
+
+      if (!conquered && !isAI && fromData.troops > 1) {
+        document.getElementById('bp-roll-btn').disabled = false;
+      }
+      return { conquered };
+    }
+
+    function openAdvanceModal(fromId, toId, minMove, maxMove) {
+      state.pendingAdvance = { fromId, toId };
+      const slider = document.getElementById('advance-slider');
+      slider.min = minMove;
+      slider.max = maxMove;
+      slider.value = maxMove;
+      document.getElementById('advance-count').textContent = maxMove;
+      document.getElementById('advance-text').textContent = `Quantos exércitos deseja avançar de ${TERR_MAP[fromId].name} para ${TERR_MAP[toId].name}?`;
+      openModal('modal-advance');
+    }
+
+    function updateAdvanceLabel() {
+      document.getElementById('advance-count').textContent = document.getElementById('advance-slider').value;
+    }
+
+    function confirmAdvanceTroops() {
+      if (!state.pendingAdvance) return;
+      const { fromId, toId } = state.pendingAdvance;
+      const qty = parseInt(document.getElementById('advance-slider').value, 10);
+      state.territories[fromId].troops -= qty;
+      state.territories[toId].troops = qty;
+      state.pendingAdvance = null;
+      state.selectedFrom = toId;
+      state.selectedTo = null;
+      closeModal('modal-advance');
+      if (getCurrentPlayer().cards.length >= 6) openCardsModal(true);
+      playSound('place');
+      updateMapVisuals();
+      updateHUD();
+    }
+
+    function openFortifyModal(fromId, toId) {
+      const maxMove = state.territories[fromId].troops - 1;
+      if (maxMove < 1) return;
+      state.pendingFortify = { fromId, toId };
+      const slider = document.getElementById('fortify-slider');
+      slider.min = 1;
+      slider.max = maxMove;
+      slider.value = maxMove;
+      document.getElementById('fortify-count').textContent = maxMove;
+      document.getElementById('fortify-text').textContent = `Mover tropas de ${TERR_MAP[fromId].name} para ${TERR_MAP[toId].name}:`;
+      openModal('modal-fortify');
+    }
+
+    function updateFortifyLabel() {
+      document.getElementById('fortify-count').textContent = document.getElementById('fortify-slider').value;
+    }
+
+    function confirmFortify() {
+      if (!state.pendingFortify) return;
+      const { fromId, toId } = state.pendingFortify;
+      const qty = parseInt(document.getElementById('fortify-slider').value, 10);
+      state.territories[fromId].troops -= qty;
+      state.territories[toId].troops += qty;
+      state.fortifiedThisTurn = true;
+      state.selectedFrom = null;
+      state.pendingFortify = null;
+      closeModal('modal-fortify');
+      playSound('place');
+      addLog(`Remanejados ${qty} exércitos para ${TERR_MAP[toId].name}.`);
+      updateMapVisuals();
+      setHint('Remanejamento concluído! Clique em "Próxima Fase ▶" para finalizar o turno.');
+    }
+
+    // =========================================================================
+    // 8. CARDS SYSTEM (Infantaria, Cavalaria, Artilharia, Coringa)
+    // =========================================================================
+    function drawCardForPlayer(pid) {
+      const p = state.players[pid];
+      if (state.deck.length === 0) {
+        const held = new Set(state.players.flatMap(x => x.cards.map(c => c.id)));
+        state.deck = buildDeck().filter(c => !held.has(c.id));
+      }
+      if (state.deck.length === 0) return;
+      const card = state.deck.pop();
+      p.cards.push(card);
+      playSound('card');
+      addLog(`🃏 ${p.name} recebeu a carta: ${card.terrName} (${card.label}).`);
+    }
+
+    function isValidCardSet(cards) {
+      if (cards.length !== 3) return false;
+      const wilds = cards.filter(c => c.symbol === 'wild').length;
+      if (wilds >= 1) return true;
+      const syms = new Set(cards.map(c => c.symbol));
+      return syms.size === 1 || syms.size === 3; // 3 identical OR 3 different
+    }
+
+    function findValidSet(hand) {
+      if (hand.length < 3) return null;
+      for (let i = 0; i < hand.length; i++) {
+        for (let j = i + 1; j < hand.length; j++) {
+          for (let k = j + 1; k < hand.length; k++) {
+            const trio = [hand[i], hand[j], hand[k]];
+            if (isValidCardSet(trio)) return trio;
+          }
+        }
+      }
+      return null;
+    }
+
+    function openCardsModal(force = false) {
+      const p = getCurrentPlayer();
+      if (!p) return;
+      state.selectedCardIds = [];
+      document.getElementById('cards-owner-name').textContent = p.name;
+      document.getElementById('cards-trade-bonus').textContent = '+' + getNextTradeBonus();
+      document.getElementById('cards-force-warning').classList.toggle('hidden', !force && p.cards.length < 5);
+
+      renderCardsHand();
+      openModal('modal-cards');
+    }
+
+    function renderCardsHand() {
+      const p = getCurrentPlayer();
+      const container = document.getElementById('cards-hand-container');
+      container.innerHTML = '';
+
+      if (p.cards.length === 0) {
+        container.innerHTML = '<div class="text-xs text-slate-600 py-8">Você ainda não possui cartas. Conquiste um território neste turno para ganhar uma!</div>';
+      } else {
+        p.cards.forEach(c => {
+          const isSelected = state.selectedCardIds.includes(c.id);
+          const ownsTerr = c.terrId && state.territories[c.terrId]?.owner === p.id;
+          const div = document.createElement('div');
+          div.className = `card-ui flex flex-col items-center justify-between text-center ${isSelected ? 'selected' : ''}`;
+          div.onclick = () => toggleCardSelection(c.id);
+          div.innerHTML = `
+            <div class="text-[11px] font-bold text-slate-900 leading-tight">${c.terrName}</div>
+            <div class="text-3xl my-2">${c.icon}</div>
+            <div class="text-[11px] font-bold text-amber-900 uppercase">${c.label}</div>
+            ${ownsTerr ? '<div class="text-[9px] bg-green-600 text-white px-1 rounded mt-1">+2 no local</div>' : '<div class="h-4"></div>'}
+          `;
+          container.appendChild(div);
+        });
+      }
+
+      const selectedCards = p.cards.filter(c => state.selectedCardIds.includes(c.id));
+      const canTrade = state.phase === 'REINFORCE' && isValidCardSet(selectedCards);
+      document.getElementById('btn-trade-cards').disabled = !canTrade;
+      document.getElementById('cards-selection-info').textContent =
+        selectedCards.length === 3
+          ? (isValidCardSet(selectedCards) ? (canTrade ? 'Conjunto válido! Clique em Trocar.' : 'Conjunto válido, mas a troca só pode ser feita na fase de Reforço do seu próximo turno.') : 'Conjunto inválido.')
+          : `Selecionadas: ${selectedCards.length}/3`;
+    }
+
+    function toggleCardSelection(cardId) {
+      playSound('click');
+      const idx = state.selectedCardIds.indexOf(cardId);
+      if (idx >= 0) {
+        state.selectedCardIds.splice(idx, 1);
+      } else if (state.selectedCardIds.length < 3) {
+        state.selectedCardIds.push(cardId);
+      }
+      renderCardsHand();
+    }
+
+    function executeCardTrade(pid, trio) {
+      const p = state.players[pid];
+      const bonus = getNextTradeBonus();
+      state.tradeCount++;
+
+      // Remove traded cards from hand
+      const ids = new Set(trio.map(c => c.id));
+      p.cards = p.cards.filter(c => !ids.has(c.id));
+
+      // +2 bonus directly on owned territories shown on cards
+      let extraLocal = 0;
+      trio.forEach(c => {
+        if (c.terrId && state.territories[c.terrId].owner === pid && !extraLocal) {
+          state.territories[c.terrId].troops += 2;
+          extraLocal += 2;
+        }
+      });
+
+      state.reinforcementsLeft += bonus;
+      playSound('card');
+      addLog(`🃏 ${p.name} trocou cartas por +${bonus} exércitos${extraLocal > 0 ? ` (+${extraLocal} nos territórios)` : ''}!`);
+      updateHUD();
+      updateMapVisuals();
+    }
+
+    function tradeSelectedCards() {
+      const p = getCurrentPlayer();
+      const trio = p.cards.filter(c => state.selectedCardIds.includes(c.id));
+      if (!isValidCardSet(trio)) return;
+      executeCardTrade(p.id, trio);
+      state.selectedCardIds = [];
+      if (p.cards.length < 5) closeModal('modal-cards');
+      else renderCardsHand();
+    }
+
+    // =========================================================================
+    // 9. AI TURN LOGIC
+    // =========================================================================
+    async function runAITurn() {
+      state.aiBusy = true;
+      const gid = state.gameId;
+      const p = getCurrentPlayer();
+      const stop = () => gid !== state.gameId || state.phase === 'GAMEOVER';
+      const T = id => state.territories[id];
+      const foes = id => TERR_MAP[id].adj.filter(n => T(n).owner !== p.id);
+      const borders = () => getPlayerTerritories(p.id).filter(id => foes(id).length);
+      const contShare = k => {
+        const all = TERRITORIES.filter(t => t.cont === k);
+        return all.filter(t => T(t.id).owner === p.id).length / all.length;
+      };
+      const value = id => contShare(TERR_MAP[id].cont) * CONTINENTS[TERR_MAP[id].cont].bonus;
+      const deploy = () => {
+        let set;
+        while ((set = findValidSet(p.cards))) executeCardTrade(p.id, set);
+        while (state.reinforcementsLeft > 0) {
+          const score = id => Math.max(...foes(id).map(n => T(id).troops - T(n).troops)) * 2 - value(id);
+          const target = borders().sort((x, y) => score(x) - score(y))[0];
+          if (!target) break;
+          const q = Math.min(3, state.reinforcementsLeft);
+          T(target).troops += q;
+          state.reinforcementsLeft -= q;
+        }
+        playSound('place');
+        updateMapVisuals();
+        updateHUD();
+      };
+
+      await delay(380);
+      if (stop()) return;
+      deploy();
+      await delay(420);
+      if (stop()) return;
+      state.phase = 'ATTACK';
+      updateHUD();
+
+      for (let n = 0; n < 150; n++) {
+        let best = null;
+        getPlayerTerritories(p.id).forEach(fromId => {
+          foes(fromId).forEach(toId => {
+            const diff = T(fromId).troops - T(toId).troops;
+            if (T(fromId).troops < 2 || diff < (state.conqueredThisTurn ? 2 : 1)) return;
+            const score = diff + value(toId);
+            if (!best || score > best.score) best = { fromId, toId, score };
+          });
+        });
+        if (!best) break;
+
+        state.selectedFrom = best.fromId;
+        state.selectedTo = best.toId;
+        setupBattlePanel(best.fromId, best.toId);
+        updateMapVisuals();
+        await delay(200);
+        if (stop()) return;
+        const res = await executeAttackRoll(true);
+        if (stop()) { if (gid === state.gameId) state.aiBusy = false; return; }
+
+        if (res && res.conquered) {
+          // divide as tropas se a origem continuar ameaçada
+          if (foes(best.fromId).length) {
+            const total = T(best.fromId).troops + T(best.toId).troops;
+            const keep = foes(best.toId).length ? Math.ceil(total / 3) : total - 1;
+            T(best.fromId).troops = keep;
+            T(best.toId).troops = total - keep;
+          }
+          if (p.cards.length >= 6) deploy();
+          updateMapVisuals();
+        }
+      }
+
+      if (state.conqueredThisTurn) drawCardForPlayer(p.id);
+
+      // leva a maior tropa parada no interior para a fronteira
+      const idle = getPlayerTerritories(p.id)
+        .filter(id => !foes(id).length && T(id).troops > 1)
+        .sort((x, y) => T(y).troops - T(x).troops)[0];
+      if (idle) {
+        const dest = borders().find(id => areConnectedFriendly(idle, id, p.id));
+        if (dest) {
+          T(dest).troops += T(idle).troops - 1;
+          T(idle).troops = 1;
+        }
+      }
+
+      state.selectedFrom = null;
+      state.selectedTo = null;
+      updateMapVisuals();
+      await delay(220);
+      if (stop()) return;
+      state.aiBusy = false;
+      advanceToNextPlayer();
+    }
+
+    function delay(ms) {
+      return new Promise(r => setTimeout(r, ms));
+    }
+
+    // =========================================================================
+    // 10. VICTORY, HUD, MODALS & STATS
+    // =========================================================================
+    function checkVictory(pid) {
+      if (getPlayerTerritories(pid).length === TERRITORIES.length) {
+        state.phase = 'GAMEOVER';
+        playSound('victory');
+        document.getElementById('victory-text').textContent = `${state.players[pid].name} conquistou o mundo e venceu a partida!`;
+        openModal('modal-victory');
+        addLog(`🏆 VITÓRIA DE ${state.players[pid].name}!`);
+        return true;
+      }
+      return false;
+    }
+
+    function updateHUD() {
+      const p = getCurrentPlayer();
+      if (!p) return;
+      const pBadge = document.getElementById('hud-player');
+      pBadge.textContent = p.name;
+      pBadge.style.background = p.color;
+      pBadge.style.color = p.textColor;
+
+      const phaseNames = { REINFORCE: 'Reforço', ATTACK: 'Ataque', FORTIFY: 'Remanejamento', GAMEOVER: 'Fim de Jogo' };
+      document.getElementById('hud-mode').textContent = phaseNames[state.phase] || state.phase;
+      document.getElementById('hud-reinforce').textContent = state.reinforcementsLeft;
+      document.getElementById('top-turn-counter').textContent = `Rodada ${state.round}`;
+      document.getElementById('badge-cards').textContent = p.cards.length;
+      document.getElementById('menu-card-count').textContent = p.cards.length;
+      document.getElementById('hud-next-trade').textContent = '+' + getNextTradeBonus();
+
+      const isHuman = p.type === 'human' && state.phase !== 'GAMEOVER';
+      document.getElementById('btn-cards').disabled = !isHuman;
+      document.getElementById('btn-next-phase').disabled = !isHuman;
+
+      if (p.type === 'ai') {
+        setHint(`${p.name} está jogando...`);
+      } else if (state.phase === 'REINFORCE') {
+        setHint(state.reinforcementsLeft > 0
+          ? `Clique em seus territórios para posicionar ${state.reinforcementsLeft} exército(s).`
+          : 'Clique em "Próxima Fase ▶" para começar a atacar!');
+      } else if (state.phase === 'ATTACK') {
+        setHint('Selecione um território seu (2+ tropas) e clique em um inimigo vizinho para atacar.');
+      } else if (state.phase === 'FORTIFY') {
+        setHint('Opcional: mova tropas entre territórios seus conectados, ou clique em "Próxima Fase ▶".');
+      }
+    }
+
+    function setHint(text) {
+      document.getElementById('hud-hint').textContent = text;
+    }
+
+    function addLog(text) {
+      const list = document.getElementById('game-log-list');
+      const div = document.createElement('div');
+      div.textContent = text;
+      list.prepend(div);
+    }
+
+    function toggleLog() {
+      document.getElementById('game-log-box').classList.toggle('hidden');
+    }
+
+    function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+    function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+    function openSetupModal() { openModal('modal-setup'); }
+    function openRulesModal() { openModal('modal-rules'); }
+
+    function openStatsModal() {
+      const tbody = document.getElementById('stats-tbody');
+      tbody.innerHTML = '';
+      state.players.forEach(p => {
+        const terrs = getPlayerTerritories(p.id);
+        const troops = terrs.reduce((acc, id) => acc + state.territories[id].troops, 0);
+        const conts = getOwnedContinents(p.id).length;
+        const tr = document.createElement('tr');
+        tr.className = 'border-b border-slate-300';
+        tr.innerHTML = `
+          <td class="p-1.5 font-bold flex items-center gap-1.5">
+            <span class="w-3 h-3 rounded-sm border border-black inline-block" style="background:${p.color};"></span>
+            ${p.name}
+          </td>
+          <td class="p-1.5 text-center">${terrs.length}</td>
+          <td class="p-1.5 text-center font-bold">${troops}</td>
+          <td class="p-1.5 text-center">${p.cards.length}</td>
+          <td class="p-1.5 text-center">${conts}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+      openModal('modal-stats');
+    }
+
+    function toggleFullScreen() {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    }
+
+    // Initialize map on load
+    window.onload = function () {
+      renderStaticMap();
+    };
+  </script>
+<div id="net-box" style="position:fixed;left:8px;bottom:8px;z-index:60;background:#ece9d8;color:#111;border:2px solid #555;border-radius:4px;padding:6px;font-size:12px;max-width:230px">
+  <div id="net-ui"><input id="net-name" placeholder="Seu nome" maxlength="14" style="width:100%;border:1px solid #888;margin-bottom:4px">
+    <button class="retro-btn" onclick="netHost()">Criar sala</button>
+    <input id="net-code" placeholder="Código" style="width:70px;border:1px solid #888"> <button class="retro-btn" onclick="netJoin()">Entrar</button></div>
+  <div id="net-status">Jogar online</div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const PRE = 'dominationgp-';
+  const PRIVATE = ['modal-cards', 'modal-advance', 'modal-fortify'];
+  const friends = [];           // anfitrião: amigos conectados (assentos 1..3)
+  let mode = null, me = 0, host = null, remote = false, last = '', seen = {};
+  const status = t => $('net-status').textContent = t;
+  const myName = d => $('net-name').value.replace(/[<>&"']/g, '').trim() || d;
+  const myTurn = () => state.turnIndex === me;
+
+  // Só quem está na vez pode agir; o convidado envia a ação ao anfitrião
+  ['handleTerritoryClick', 'handleNextPhase', 'executeAttackRoll', 'closeBattleSelection',
+   'confirmAdvanceTroops', 'confirmFortify', 'tradeSelectedCards'].forEach(n => {
+    const orig = window[n];
+    window[n] = (...args) => {
+      if (mode === 'guest') {
+        if (!myTurn()) return;
+        const slider = n === 'confirmAdvanceTroops' ? 'advance-slider' : n === 'confirmFortify' ? 'fortify-slider' : null;
+        host.send({ a: n, args, v: slider && $(slider).value, cards: state.selectedCardIds });
+        if (slider) closeModal(n === 'confirmFortify' ? 'modal-fortify' : 'modal-advance');
+        if (n === 'tradeSelectedCards') { state.selectedCardIds = []; closeModal('modal-cards'); }
+        return;
+      }
+      const p = state.players[state.turnIndex];
+      if (mode === 'host' && !remote && p && p.type === 'human' && !myTurn()) return;
+      return orig(...args);
+    };
+  });
+
+  const open0 = window.openModal;
+  window.openModal = id => { if (mode && PRIVATE.includes(id) && !myTurn()) return; open0(id); };
+  const cards0 = window.openCardsModal;
+  window.openCardsModal = f => { if (!mode || myTurn()) cards0(f); };
+
+  const start0 = window.startNewGame;
+  window.startNewGame = () => {
+    if (mode === 'guest') return status('Só o anfitrião inicia a partida.');
+    if (mode === 'host') {
+      $('p1-type').value = 'human';
+      friends.forEach((f, i) => {
+        f.seat = i + 1;
+        $(`p${i + 2}-name`).value = f.name;
+        $(`p${i + 2}-type`).value = 'human';
+      });
+      for (let i = friends.length + 2; i <= 4; i++)
+        if ($(`p${i}-type`).value === 'human') $(`p${i}-type`).value = 'ai';
+    }
+    start0();
+  };
+
+  window.netHost = () => {
+    const code = Math.random().toString(36).slice(2, 7);
+    const peer = new Peer(PRE + code);
+    status('Criando sala...');
+    peer.on('open', () => {
+      mode = 'host'; $('net-ui').style.display = 'none';
+      $('p1-name').value = myName('Anfitrião');
+      status(`Sala: ${code}. Espere os amigos e clique em Iniciar Partida.`);
+    });
+    peer.on('error', e => status('Erro: ' + e.type));
+    peer.on('connection', c => {
+      c.on('data', m => {
+        if (m.join !== undefined) {
+          if (friends.length >= 3 || state.phase !== 'SETUP') return c.close();
+          friends.push({ c, name: String(m.join).replace(/[<>&"']/g, '').slice(0, 14) || 'Amigo', seat: friends.length + 1 });
+          last = '';
+          return status(`Sala: ${code}. Na sala: ${friends.map(f => f.name).join(', ')}`);
+        }
+        const f = friends.find(x => x.c === c);
+        const ok = ['handleTerritoryClick', 'handleNextPhase', 'executeAttackRoll', 'closeBattleSelection', 'confirmAdvanceTroops', 'confirmFortify', 'tradeSelectedCards'];
+        if (!f || f.seat !== state.turnIndex || !ok.includes(m.a)) return;
+        if (m.a === 'confirmAdvanceTroops') $('advance-slider').value = m.v;
+        if (m.a === 'confirmFortify') $('fortify-slider').value = m.v;
+        if (m.a === 'tradeSelectedCards') state.selectedCardIds = m.cards;
+        remote = true;
+        try { window[m.a](...(m.a === 'executeAttackRoll' ? [] : m.args)); } finally { remote = false; }
+      });
+      c.on('close', () => {      // quem cair vira computador
+        const i = friends.findIndex(x => x.c === c);
+        if (i < 0) return;
+        const [f] = friends.splice(i, 1);
+        status(`${f.name} saiu. Sala: ${code}`);
+        const p = state.players[f.seat];
+        if (state.phase === 'SETUP' || !p) return;
+        p.type = 'ai';
+        if (state.turnIndex === f.seat && state.phase !== 'GAMEOVER') {
+          if (state.pendingAdvance) confirmAdvanceTroops();
+          state.pendingFortify = null;
+          runAITurn();
+        }
+      });
+    });
+    setInterval(() => {
+      if (state.phase === 'SETUP') return;
+      const slider = k => ['min', 'max', 'value'].map(a => $(k + '-slider')[a]).concat($(k + '-text').textContent);
+      const snap = {
+        state, adv: state.pendingAdvance && slider('advance'), fort: state.pendingFortify && slider('fortify'),
+        html: ['battle-panel', 'game-log-list'].map(id => $(id).innerHTML)
+      };
+      const s = JSON.stringify(snap);
+      if (s === last) return;
+      last = s;
+      friends.forEach(f => f.c.send({ snap: s, seat: f.seat }));
+    }, 250);
+  };
+
+  window.netJoin = () => {
+    const code = $('net-code').value.trim().toLowerCase();
+    if (!code) return status('Digite o código da sala.');
+    const peer = new Peer();
+    status('Conectando...');
+    peer.on('error', e => status('Erro: ' + e.type));
+    peer.on('open', () => {
+      host = peer.connect(PRE + code, { reliable: true });
+      host.on('open', () => {
+        mode = 'guest'; $('net-ui').style.display = 'none';
+        closeModal('modal-setup');
+        host.send({ join: myName('Amigo') });
+        status('Conectado. Aguardando o anfitrião iniciar.');
+      });
+      host.on('close', () => status('A sala foi encerrada.'));
+      host.on('data', m => {
+        const s = JSON.parse(m.snap), picked = state.selectedCardIds;
+        me = m.seat;
+        state = Object.assign(s.state, { selectedCardIds: picked });
+        closeModal('modal-setup');
+        updateMapVisuals(); updateHUD();
+        ['battle-panel', 'game-log-list'].forEach((id, i) => $(id).innerHTML = s.html[i]);
+        const p = state.players[state.turnIndex];
+        const mine = myTurn() && state.phase !== 'GAMEOVER';
+        $('btn-cards').disabled = $('btn-next-phase').disabled = !mine;
+        if (!mine) { $('bp-roll-btn').disabled = true; setHint(`Vez de ${p.name}...`); PRIVATE.forEach(closeModal); }
+        status(`Você é ${state.players[me].name}`);
+        [['advance', s.adv], ['fortify', s.fort]].forEach(([k, d]) => {
+          const key = JSON.stringify(d);
+          if (mine && d && seen[k] !== key) {
+            const el = $(k + '-slider');
+            [el.min, el.max, el.value] = d;
+            $(k + '-text').textContent = d[3];
+            $(k + '-count').textContent = d[2];
+            openModal('modal-' + k);
+          } else if (!d) closeModal('modal-' + k);
+          seen[k] = key;
+        });
+        const must = mine && state.phase === 'REINFORCE' && p.cards.length >= 5;
+        if (must && !seen.cards) openCardsModal(true);
+        seen.cards = must;
+        if (state.phase === 'GAMEOVER' && !seen.over) {
+          seen.over = true;
+          const w = state.players.find(x => getPlayerTerritories(x.id).length === TERRITORIES.length);
+          $('victory-text').textContent = `${w ? w.name : 'Alguém'} venceu a partida!`;
+          openModal('modal-victory');
+        } else if (state.phase !== 'GAMEOVER') { seen.over = false; closeModal('modal-victory'); }
+      });
+    });
+  };
+})();
+</script>
+<style>
+#map-zoom{display:none}
+html.mobile body{height:100dvh}
+html.mobile #map-tooltip,html.mobile main>aside{display:none!important}
+html.mobile .retro-menu-item{padding:9px 8px}
+html.mobile .retro-menu-item:focus-within .retro-dropdown{display:block}
+html.mobile .retro-btn{min-height:40px;font-size:13px}
+html.mobile input,html.mobile select{font-size:16px}
+html.mobile main>div:first-child{position:static;order:0;justify-content:center;padding:4px;gap:4px}
+html.mobile #hud-reinforce-wrap{display:block}
+html.mobile #hud-hint{position:static;order:1;transform:none;margin:0 4px;text-align:center;white-space:normal}
+html.mobile #map-wrap{order:2;flex:1;min-height:0;height:auto;padding:0;touch-action:none}
+html.mobile #battle-panel{position:static;order:3;transform:none;width:100%;max-width:none;flex-shrink:0;padding-bottom:env(safe-area-inset-bottom,0px)}
+html.mobile .scroll-roll{display:none}
+html.mobile .parchment-panel>div:not(.scroll-roll){flex-direction:row;flex-wrap:wrap;padding:4px;gap:4px}
+html.mobile .parchment-panel>div>div{min-width:0;max-width:none}
+html.mobile .parchment-panel>div>div:nth-child(1){flex:1 1 100%;flex-direction:row}
+html.mobile .parchment-panel>div>div:nth-child(1)>div{flex:1;gap:4px}
+html.mobile .dice-board{flex:1;width:auto;min-height:0;padding:4px}
+html.mobile .parchment-panel>div>div:nth-child(3){order:5;flex:1 1 100%;text-align:center}
+html.mobile .parchment-panel>div>div:nth-child(4){flex-direction:column}
+html.mobile #map-zoom{display:flex;position:absolute;right:6px;bottom:6px;gap:4px;z-index:25}
+html.mobile #map-zoom button{width:40px}
+html.mobile #game-log-box{top:4px}
+html.mobile [id^="modal-"]{overflow-y:auto}
+html.mobile .retro-window{max-height:100%;overflow-y:auto}
+html.mobile #modal-setup{align-items:flex-start;padding-bottom:140px}
+html.mobile #net-box{left:4px;right:4px;bottom:4px;max-width:none}
+html.mobile #net-box.playing{position:static;order:4;text-align:center;padding:2px;flex-shrink:0}
+@media (orientation:landscape){
+ html.mobile #battle-panel{position:absolute;right:0;bottom:0;width:250px}
+ html.mobile #map-wrap{padding-right:250px}
+ html.mobile #modal-setup{padding-bottom:110px}
+}
+</style>
+<script>
+(() => {
+  const root = document.documentElement, svg = document.getElementById('world-map'), wrap = svg.parentElement;
+  const net = document.getElementById('net-box'), main = document.querySelector('main');
+  wrap.id = 'map-wrap'; wrap.style.position = 'relative';
+
+  const detect = () => root.classList.toggle('mobile',
+    innerWidth <= 700 || (matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) <= 820));
+  detect(); addEventListener('resize', detect);
+
+  setInterval(() => {   // tira o quadro online de cima do jogo durante a partida
+    const on = root.classList.contains('mobile') && state.phase !== 'SETUP';
+    net.classList.toggle('playing', on);
+    const dest = on ? main : document.body;
+    if (net.parentElement !== dest) dest.appendChild(net);
+  }, 300);
+
+  // Zoom e arrasto do mapa
+  let v = { x: 0, y: 0, w: 1000, h: 560 }, moved = 0;
+  const pts = new Map();
+  const apply = () => {
+    v.w = Math.min(1000, Math.max(250, v.w)); v.h = v.w * .56;
+    v.x = Math.min(1000 - v.w, Math.max(0, v.x)); v.y = Math.min(560 - v.h, Math.max(0, v.y));
+    svg.setAttribute('viewBox', `${v.x} ${v.y} ${v.w} ${v.h}`);
+  };
+  const zoom = f => {
+    const w = Math.min(1000, Math.max(250, v.w * f));
+    v.x += (v.w - w) / 2; v.y += (v.w - w) * .28; v.w = w; apply();
+  };
+  const spread = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+
+  svg.addEventListener('pointerdown', e => {
+    if (!pts.size) moved = 0;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  });
+  addEventListener('pointermove', e => {
+    const p = pts.get(e.pointerId);
+    if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    const before = pts.size === 2 && spread();
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    moved += Math.abs(dx) + Math.abs(dy);
+    if (before) { moved += 20; zoom(before / spread()); }
+    else {
+      const k = v.w / Math.min(svg.clientWidth, svg.clientHeight / .56);
+      v.x -= dx * k; v.y -= dy * k; apply();
+    }
+  });
+  ['pointerup', 'pointercancel'].forEach(t => addEventListener(t, e => pts.delete(e.pointerId)));
+  svg.addEventListener('click', e => { if (moved > 10) e.stopPropagation(); }, true);  // arrastar não seleciona
+
+  const box = document.createElement('div');
+  box.id = 'map-zoom';
+  [['+', .7], ['−', 1.4]].forEach(([label, f]) => {
+    const b = document.createElement('button');
+    b.className = 'retro-btn'; b.textContent = label; b.onclick = () => zoom(f);
+    box.appendChild(b);
+  });
+  wrap.appendChild(box);
+})();
+</script>
+<style>
+#main-menu{position:fixed;inset:0;z-index:45;overflow-y:auto;display:flex;padding:12px;background:radial-gradient(circle,#0a1ec4,#00005c)}
+#main-menu.hidden{display:none}
+#main-menu .retro-window{margin:auto;width:100%;max-width:340px}
+#main-menu .retro-btn{width:100%;min-height:42px;font-size:14px}
+#main-menu input{width:100%;border:1px solid #888;padding:8px;font-size:16px}
+</style>
+<div id="main-menu"><div class="retro-window">
+  <div class="retro-titlebar">Domination Clássico</div>
+  <div class="p-4 flex flex-col gap-2 text-slate-900">
+    <button class="retro-btn" data-m="solo">🖥️ Jogar neste aparelho</button>
+    <hr class="border-slate-400">
+    <input id="mm-name" placeholder="Seu nome (online)" maxlength="14">
+    <button class="retro-btn" data-m="host">🌐 Criar sala online</button>
+    <input id="mm-code" placeholder="Código da sala" autocapitalize="off" autocomplete="off">
+    <button class="retro-btn" data-m="join">🔑 Entrar na sala</button>
+    <hr class="border-slate-400">
+    <button class="retro-btn" data-m="rules">📜 Como jogar</button>
+    <button class="retro-btn" onclick="location.href='index.html'">🏠 Todos os jogos</button>
+  </div>
+</div></div>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const menu = $('main-menu'), net = $('net-box');
+  closeModal('modal-setup');
+  net.style.display = 'none';
+  menu.addEventListener('click', e => {
+    const m = e.target.dataset.m;
+    if (!m) return;
+    if (m === 'rules') return openRulesModal();
+    if (m === 'join' && !$('mm-code').value.trim()) return $('mm-code').focus();
+    menu.classList.add('hidden');
+    if (m === 'solo') return openSetupModal();
+    net.style.display = '';
+    $('net-name').value = $('mm-name').value;
+    $('net-code').value = $('mm-code').value;
+    if (m === 'host') { openSetupModal(); netHost(); } else netJoin();
+  });
+  const back = document.createElement('button');
+  back.innerHTML = '<span>Menu Principal</span>';
+  back.onclick = () => openModal('modal-leave');
+  document.querySelector('.retro-dropdown').appendChild(back);
+})();
+</script>
+<div id="modal-leave" class="hidden fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-3">
+  <div class="retro-window w-full max-w-xs p-4 text-sm text-slate-900 text-center">
+    <p class="mb-3">Voltar ao menu? A partida atual será encerrada.</p>
+    <button class="retro-btn" onclick="location.reload()">Voltar</button>
+    <button class="retro-btn" onclick="closeModal('modal-leave')">Cancelar</button>
+  </div>
+</div>
+</body>
+</html>
