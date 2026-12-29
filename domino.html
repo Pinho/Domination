@@ -1,0 +1,67 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dominó</title><link rel="stylesheet" href="jogos.css"><style>.fila{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:3px;margin:12px auto;max-width:760px}#cadeia{min-height:180px;align-content:center;background:#14684e;border:8px solid #7a4a2b;border-radius:20px;padding:10px}.d{display:inline-flex;gap:2px;padding:3px;min-height:0;background:#fff8ea;border-radius:7px;box-shadow:0 4px 0 #cbb98f}.d.v{flex-direction:column}.m{width:24px;height:24px;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);place-items:center}.m+.m{border-left:2px solid #999}.v .m+.m{border-left:0;border-top:2px solid #999}.m i{width:5px;height:5px;border-radius:50%;background:#1b1b2f}button.d:disabled{opacity:.5}.jog{background:#0006;border:2px solid #ffffff22;border-radius:10px;padding:6px 10px;font-size:14px}.jog.vez{border-color:#ffd166;background:#ffd16633}#mao .m{width:34px;height:34px}#mao .m i{width:7px;height:7px}#mao .d{padding:4px}#mao .d:not(:disabled){outline:3px solid #ffd166;translate:0 -6px}</style></head><body><script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script><script src="sala.js"></script><script>
+const PONTOS = [[], [4], [2,6], [2,4,6], [0,2,6,8], [0,2,4,6,8], [0,2,3,5,6,8]];
+const meia = n => `<span class="m">${[0,1,2,3,4,5,6,7,8].map(k => PONTOS[n].includes(k) ? '<i></i>' : '<b></b>').join('')}</span>`;
+const soma = h => h.reduce((s, [a, b]) => s + a + b, 0);
+const lados = (G, [a, b]) => !G.cadeia.length ? ['d'] : [['e', G.cadeia[0][0]], ['d', G.cadeia.at(-1)[1]]].filter(([, n]) => n === a || n === b).map(x => x[0]);
+function fecha(G, i, nomes, motivo) {
+  const pts = G.maos.reduce((s, h, j) => s + (j === i ? 0 : soma(h)), 0);
+  G.placar[i] += pts; G.fim = true; G.msg = `${motivo} ${nomes[i]} venceu a rodada (+${pts}).`;
+}
+Sala({
+  id: 'domino-gp-', titulo: 'Dominó',
+  regras: 'Encaixe uma peça com o mesmo número em uma das pontas. Sem jogada, compre; se o monte acabar, passe. Quem bater ou tiver menos pontos no jogo travado vence a rodada.',
+  novo(n, placar) {
+    const monte = [];
+    for (let a = 0; a <= 6; a++) for (let b = a; b <= 6; b++) monte.push([a, b]);
+    for (let i = monte.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [monte[i], monte[j]] = [monte[j], monte[i]]; }
+    const maos = Array.from({ length: n }, () => monte.splice(0, 7));
+    const forca = h => Math.max(...h.map(([a, b]) => a === b ? 100 + a : a + b));
+    const turn = maos.map(forca).reduce((m, f, i, t) => f > t[m] ? i : m, 0);
+    return { monte, maos, cadeia: [], turn, passes: 0, placar, fim: false, msg: 'Nova rodada.' };
+  },
+  ver: (G, i) => ({ mao: G.maos[i], cadeia: G.cadeia, monte: G.monte.length, qtd: G.maos.map(h => h.length), placar: G.placar }),
+  agir(G, i, a, nomes) {
+    const h = G.maos[i], pode = h.some(p => lados(G, p).length);
+    if (a.t === 'comprar' && !pode && G.monte.length) { h.push(G.monte.pop()); G.msg = `${nomes[i]} comprou.`; return true; }
+    if (a.t === 'passar' && !pode && !G.monte.length) {
+      G.msg = `${nomes[i]} passou.`;
+      if (++G.passes >= G.maos.length) { const s = G.maos.map(soma); fecha(G, s.indexOf(Math.min(...s)), nomes, 'Jogo travado.'); }
+      else G.turn = (i + 1) % G.maos.length;
+      return true;
+    }
+    const p = a.t === 'jogar' && h[a.k];
+    if (!p || !lados(G, p).includes(a.lado)) return false;
+    let [x, y] = p;
+    if (a.lado === 'e') { if (G.cadeia.length && y !== G.cadeia[0][0]) [x, y] = [y, x]; G.cadeia.unshift([x, y]); }
+    else { if (G.cadeia.length && x !== G.cadeia.at(-1)[1]) [x, y] = [y, x]; G.cadeia.push([x, y]); }
+    h.splice(a.k, 1); G.passes = 0; G.msg = `${nomes[i]} jogou ${p[0]}|${p[1]}.`;
+    if (!h.length) fecha(G, i, nomes, 'Bateu!'); else G.turn = (i + 1) % G.maos.length;
+    return true;
+  },
+  bot(G) {
+    const h = G.maos[G.turn];
+    const op = h.map((p, k) => ({ p, k, l: lados(G, p) })).filter(o => o.l.length).sort((a, b) => soma([b.p]) - soma([a.p]))[0];
+    return op ? { t: 'jogar', k: op.k, lado: op.l[0] } : { t: G.monte.length ? 'comprar' : 'passar' };
+  },
+  desenha(v, mesa, send) {
+    const minha = v.turn === v.eu && !v.fim, peca = ([a, b], cls = '') => `<span class="d ${cls}">${meia(a)}${meia(b)}</span>`;
+    mesa.innerHTML = `<div class="fila">${v.nomes.map((n, i) => `<div class="jog ${i === v.turn ? 'vez' : ''}"><b>${n}</b><br>🁫 ${v.qtd[i]} · ${v.placar[i]} pts</div>`).join('')}</div>
+      <p>${v.cadeia.length ? `Pontas: <b>${v.cadeia[0][0]}</b> e <b>${v.cadeia.at(-1)[1]}</b> · ` : ''}Monte: ${v.monte}</p>
+      <div id="cadeia" class="fila">${v.cadeia.map(p => peca(p, p[0] === p[1] ? 'v' : '')).join('')}</div><div id="lado" class="fila"></div><div id="mao" class="fila"></div><div class="fila"></div>`;
+    const [, , , lado, mao, extra] = mesa.children;
+    const botao = (pai, html, fn, cls = '') => { const b = document.createElement('button'); b.innerHTML = html; b.className = cls; b.onclick = fn; pai.append(b); return b; };
+    let algum = false;
+    v.mao.forEach((p, k) => {
+      const l = minha ? lados(v, p) : [];
+      algum = algum || l.length > 0;
+      botao(mao, meia(p[0]) + meia(p[1]), () => {
+        if (l.length < 2) return send({ t: 'jogar', k, lado: l[0] });
+        lado.innerHTML = '';
+        botao(lado, '⬅ Ponta esquerda', () => send({ t: 'jogar', k, lado: 'e' }));
+        botao(lado, 'Ponta direita ➡', () => send({ t: 'jogar', k, lado: 'd' }));
+      }, 'd v').disabled = !l.length;
+    });
+    if (minha && !algum) botao(extra, v.monte ? `Comprar (${v.monte})` : 'Passar', () => send({ t: v.monte ? 'comprar' : 'passar' }));
+  }
+});
+</script></body></html>
