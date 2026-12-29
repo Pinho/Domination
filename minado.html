@@ -1,0 +1,41 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Campo Minado</title><link rel="stylesheet" href="jogos.css"><style>.g{display:grid;gap:3px;width:min(100%,440px);margin:8px auto}.g button{min-width:0;min-height:0;padding:0;aspect-ratio:1}.g button:disabled{opacity:1}.g{grid-template-columns:repeat(10,1fr)}.g button{background:#94a3b8;border-radius:4px;font-size:16px;font-weight:800}.g .r{background:#e2e8f0}.g .p0{background:#ef4444}.g .p1{background:#2563eb;color:#fff}</style></head><body><script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script><script src="sala.js"></script><script>
+const cria = (pai, tag, txt, cls, fn) => { const e = document.createElement(tag); e.textContent = txt || ''; e.className = cls || ''; if (fn) e.onclick = fn; pai.append(e); return e; };
+
+const viz = k => [-1,0,1].flatMap(dy => [-1,0,1].map(dx => [k % 10 + dx, (k / 10 | 0) + dy])).filter(([x, y]) => x >= 0 && x < 10 && y >= 0 && y < 10).map(([x, y]) => y * 10 + x).filter(q => q !== k);
+Sala({ id: 'minado-gp-', titulo: 'Campo Minado', max: 2, som: true, regras: 'Disputa de bandeiras: ache as minas. Achou, ganha o ponto e joga de novo. Quem achar 11 das 21 vence.',
+  novo() { const m = new Set(); while (m.size < 21) m.add(Math.random() * 100 | 0); return { m: [...m], a: Array(100).fill(null), pts: [0, 0], turn: 0, fim: false, msg: 'Partida iniciada.' }; },
+  ver: G => ({ a: G.a, pts: G.pts }),
+  agir(G, i, { k }, nomes) {
+    if (G.a[k] !== null) return false;
+    if (G.m.includes(k)) {
+      G.a[k] = 'm' + i; G.pts[i]++; G.msg = `${nomes[i]} achou uma mina!`;
+      if (G.pts[i] === 11) { G.fim = true; G.msg = `${nomes[i]} venceu!`; }
+      return true;
+    }
+    const abre = q => { if (G.a[q] !== null) return; G.a[q] = viz(q).filter(x => G.m.includes(x)).length; if (!G.a[q]) viz(q).forEach(abre); };
+    abre(k); G.msg = `${nomes[i]} abriu uma área.`; G.turn = 1 - i; return true;
+  },
+  bot(G) {
+    const seguras = new Set();
+    for (let q = 0; q < 100; q++) {
+      const n = G.a[q]; if (typeof n !== 'number') continue;
+      const v = viz(q), fechadas = v.filter(x => G.a[x] === null), achadas = v.filter(x => String(G.a[x])[0] === 'm').length;
+      if (fechadas.length && fechadas.length === n - achadas) return { k: fechadas[0] };
+      if (n === achadas) fechadas.forEach(x => seguras.add(x));
+    }
+    const todas = [...G.a.keys()].filter(k => G.a[k] === null), op = todas.filter(k => !seguras.has(k));
+    const l = op.length ? op : todas;
+    return { k: l[Math.random() * l.length | 0] };
+  },
+  desenha(v, mesa, send) {
+    mesa.innerHTML = `<p>${v.nomes[0]} 🔴 ${v.pts[0]} × ${v.pts[1]} 🔵 ${v.nomes[1]}</p><div class="g"></div>`;
+    v.a.forEach((c, k) => { const mina = String(c)[0] === 'm'; cria(mesa.lastChild, 'button', mina ? '⚑' : c || '', mina ? 'p' + c[1] : c === null ? '' : 'r', () => send({ k })).disabled = c !== null || v.turn !== v.eu || v.fim; });
+  }
+});
+</script><script>
+addEventListener('load',()=>{const s=new URLSearchParams(location.search).get('sala');if(!s)return;
+const i=['mm-code','code','cod','sala'].map(id=>document.getElementById(id)).find(e=>e&&e.tagName==='INPUT');
+const b=document.querySelector('#entrar,[data-m="join"],[data-m="entrar"],button[onclick="join()"]');
+if(i&&b){i.value=s;b.click()}});
+</script>
+</body></html>

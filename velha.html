@@ -1,0 +1,36 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Jogo da Velha</title><link rel="stylesheet" href="jogos.css"><style>.g{display:grid;gap:3px;width:min(100%,440px);margin:8px auto}.g button{min-width:0;min-height:0;padding:0;aspect-ratio:1}.g button:disabled{opacity:1}#t{grid-template-columns:repeat(3,1fr);gap:8px}.q{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:4px;border-radius:8px;background:#ffffff14;position:relative}.q.ativo{background:#ffd16666}.q button{font-size:clamp(14px,6vw,26px);background:#fff8ea}.q.x::after,.q.o::after{content:"X";position:absolute;inset:0;display:grid;place-items:center;font-size:80px;font-weight:900;color:#ef4444;background:#000a;border-radius:8px}.q.o::after{content:"O";color:#4cc9f0}.q.simples{grid-column:1/-1}.simples button{font-size:64px}</style></head><body><script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script><script src="sala.js"></script><script>
+const cria = (pai, tag, txt, cls, fn) => { const e = document.createElement(tag); e.textContent = txt || ''; e.className = cls || ''; if (fn) e.onclick = fn; pai.append(e); return e; };
+
+const L = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+const dono = c => { const l = L.find(([a,b,d]) => c[a] >= 0 && c[a] === c[b] && c[a] === c[d]); return l ? c[l[0]] : c.every(v => v !== -1) ? 2 : -1; };
+const livres = G => G.q.flatMap((c, q) => G.d[q] < 0 && (G.alvo < 0 || G.alvo === q) ? c.map((v, k) => v < 0 ? { q, k } : null).filter(Boolean) : []);
+Sala({ id: 'velha-gp-', titulo: 'Jogo da Velha', max: 2, som: true, opcoes: ['Normal (3x3)', 'Super (9 em 1)'], regras: 'Alinhe 3. No Super, a casa escolhida manda o rival para o tabuleiro da mesma posição; vença 3 tabuleiros em linha.',
+  novo(n, p, modo) { const q = Array.from({ length: modo.startsWith('Super') ? 9 : 1 }, () => Array(9).fill(-1)); return { q, d: q.map(() => -1), alvo: -1, turn: 0, fim: false, msg: 'Partida iniciada.' }; },
+  ver: G => ({ q: G.q, d: G.d, alvo: G.alvo }),
+  agir(G, i, a, nomes) {
+    if (!livres(G).some(m => m.q === a.q && m.k === a.k)) return false;
+    G.q[a.q][a.k] = i; G.d[a.q] = dono(G.q[a.q]); G.msg = `${nomes[i]} jogou.`;
+    const geral = G.q.length === 1 ? G.d[0] : dono(G.d);
+    if (geral >= 0) { G.fim = true; G.msg = geral === 2 ? 'Deu velha.' : `${nomes[geral]} venceu!`; return true; }
+    G.alvo = G.q.length > 1 && G.d[a.k] < 0 ? a.k : -1; G.turn = 1 - i; return true;
+  },
+  bot(G) {
+    const m = livres(G), fecha = i => m.find(({ q, k }) => { const c = [...G.q[q]]; c[k] = i; return dono(c) === i; });
+    return fecha(G.turn) || fecha(1 - G.turn) || m.find(x => x.k === 4 && Math.random() < .7) || m[Math.random() * m.length | 0];
+  },
+  desenha(v, mesa, send) {
+    mesa.innerHTML = '<div class="g" id="t"></div>';
+    const pode = livres(v), minha = v.turn === v.eu && !v.fim, sup = v.q.length > 1;
+    v.q.forEach((c, q) => {
+      const d = cria(mesa.firstChild, 'div', '', 'q ' + (sup ? ['x', 'o'][v.d[q]] || '' : 'simples') + (sup && !v.fim && pode.some(m => m.q === q) ? ' ativo' : ''));
+      c.forEach((p, k) => cria(d, 'button', ['X', 'O'][p] || '', '', () => send({ q, k })).disabled = !minha || !pode.some(m => m.q === q && m.k === k));
+    });
+  }
+});
+</script><script>
+addEventListener('load',()=>{const s=new URLSearchParams(location.search).get('sala');if(!s)return;
+const i=['mm-code','code','cod','sala'].map(id=>document.getElementById(id)).find(e=>e&&e.tagName==='INPUT');
+const b=document.querySelector('#entrar,[data-m="join"],[data-m="entrar"],button[onclick="join()"]');
+if(i&&b){i.value=s;b.click()}});
+</script>
+</body></html>

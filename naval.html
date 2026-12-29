@@ -1,0 +1,39 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Batalha Naval</title><link rel="stylesheet" href="jogos.css"><style>.g{display:grid;gap:3px;width:min(100%,440px);margin:8px auto}.g button{min-width:0;min-height:0;padding:0;aspect-ratio:1}.g button:disabled{opacity:1}.g{grid-template-columns:repeat(10,1fr)}.g button{background:#1d6fa5;border-radius:3px;font-size:14px;color:#fff}.g .n{background:#8d99ae}.g .x{background:#ef4444}.g .a{background:#0b2a45}.meu{width:min(60%,240px)}.meu button{font-size:9px}</style></head><body><script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script><script src="sala.js"></script><script>
+const cria = (pai, tag, txt, cls, fn) => { const e = document.createElement(tag); e.textContent = txt || ''; e.className = cls || ''; if (fn) e.onclick = fn; pai.append(e); return e; };
+
+function frota() {
+  const t = Array(100).fill(0);
+  [5,4,3,3,2].forEach(n => { for (;;) { const h = Math.random() < .5, x = Math.random() * (h ? 11 - n : 10) | 0, y = Math.random() * (h ? 10 : 11 - n) | 0, c = Array.from({ length: n }, (_, k) => (y + (h ? 0 : k)) * 10 + x + (h ? k : 0)); if (c.every(k => !t[k])) { c.forEach(k => t[k] = 1); break; } } });
+  return t;
+}
+Sala({ id: 'naval-gp-', titulo: 'Batalha Naval', max: 2, som: true, regras: 'Os navios são posicionados por sorteio. Atire no mar inimigo e afunde toda a frota (17 casas).',
+  novo: () => ({ f: [frota(), frota()], tiros: [Array(100).fill(0), Array(100).fill(0)], turn: 0, fim: false, msg: 'Frotas posicionadas.' }),
+  ver: (G, i) => ({ navios: G.f[i], sofridos: G.tiros[1 - i], meus: G.tiros[i] }),
+  agir(G, i, a, nomes) {
+    if (!(a.k >= 0 && a.k < 100) || G.tiros[i][a.k]) return false;
+    const acertou = G.f[1 - i][a.k]; G.tiros[i][a.k] = acertou ? 2 : 1;
+    G.msg = `${nomes[i]} ${acertou ? 'acertou um navio!' : 'acertou a água.'}`;
+    if (G.tiros[i].filter(v => v === 2).length === 17) { G.fim = true; G.msg = `${nomes[i]} afundou a frota e venceu!`; } else G.turn = 1 - i;
+    return true;
+  },
+  bot(G) {
+    const t = G.tiros[G.turn], livre = k => !t[k];
+    const perto = t.flatMap((v, k) => v === 2 ? [k - 10, k + 10, k % 10 ? k - 1 : -1, k % 10 < 9 ? k + 1 : -1] : []).filter(k => k >= 0 && k < 100 && livre(k));
+    let op = perto.length ? perto : t.map((v, k) => k).filter(k => livre(k) && (k + (k / 10 | 0)) % 2 === 0);
+    if (!op.length) op = t.map((v, k) => k).filter(livre);
+    return { k: op[Math.random() * op.length | 0] };
+  },
+  desenha(v, mesa, send) {
+    mesa.innerHTML = '<p>Mar inimigo</p><div class="g"></div><p>Sua frota</p><div class="g meu"></div>';
+    const [, mar, , meu] = mesa.children;
+    v.meus.forEach((s, k) => cria(mar, 'button', ['', '•', '✹'][s], ['', 'a', 'x'][s], () => send({ k })).disabled = !!s || v.turn !== v.eu || v.fim);
+    v.navios.forEach((n, k) => { const s = v.sofridos[k]; cria(meu, 'button', ['', '•', '✹'][s], s === 2 ? 'x' : s ? 'a' : n ? 'n' : '').disabled = true; });
+  }
+});
+</script><script>
+addEventListener('load',()=>{const s=new URLSearchParams(location.search).get('sala');if(!s)return;
+const i=['mm-code','code','cod','sala'].map(id=>document.getElementById(id)).find(e=>e&&e.tagName==='INPUT');
+const b=document.querySelector('#entrar,[data-m="join"],[data-m="entrar"],button[onclick="join()"]');
+if(i&&b){i.value=s;b.click()}});
+</script>
+</body></html>

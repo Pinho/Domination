@@ -1,0 +1,33 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ligue 4</title><link rel="stylesheet" href="jogos.css"><style>.g{display:grid;gap:3px;width:min(100%,440px);margin:8px auto}.g button{min-width:0;min-height:0;padding:0;aspect-ratio:1}.g button:disabled{opacity:1}#t{grid-template-columns:repeat(7,1fr);background:#1d4ed8;padding:8px;border-radius:14px}#t button{border-radius:50%;background:#0b1530}#t .p0{background:#ef4444}#t .p1{background:#facc15}</style></head><body><script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script><script src="sala.js"></script><script>
+const cria = (pai, tag, txt, cls, fn) => { const e = document.createElement(tag); e.textContent = txt || ''; e.className = cls || ''; if (fn) e.onclick = fn; pai.append(e); return e; };
+
+const alt = (t, c) => { for (let l = 5; l >= 0; l--) if (t[l * 7 + c] < 0) return l * 7 + c; return -1; };
+const ganhou = (t, i) => t.some((v, k) => v === i && [[1,0],[0,1],[1,1],[1,-1]].some(([dx, dy]) => [1,2,3].every(n => { const x = k % 7 + dx * n, y = (k / 7 | 0) + dy * n; return x >= 0 && x < 7 && y >= 0 && y < 6 && t[y * 7 + x] === i; })));
+Sala({ id: 'ligue4-gp-', titulo: 'Ligue 4', max: 2, som: true, regras: 'Solte as fichas nas colunas. Quem alinhar 4 primeiro vence.',
+  novo: () => ({ t: Array(42).fill(-1), turn: 0, fim: false, msg: 'Partida iniciada.' }),
+  ver: G => ({ t: G.t }),
+  agir(G, i, a, nomes) {
+    const k = alt(G.t, a.c); if (k < 0) return false;
+    G.t[k] = i; G.msg = `${nomes[i]} jogou na coluna ${a.c + 1}.`;
+    if (ganhou(G.t, i)) { G.fim = true; G.msg = `${nomes[i]} venceu!`; }
+    else if (G.t.every(v => v >= 0)) { G.fim = true; G.msg = 'Empate.'; }
+    else G.turn = 1 - i;
+    return true;
+  },
+  bot(G) {
+    const livres = [3,2,4,1,5,0,6].filter(c => alt(G.t, c) >= 0);
+    const vence = i => livres.find(c => { const t = [...G.t]; t[alt(t, c)] = i; return ganhou(t, i); });
+    return { c: vence(G.turn) ?? vence(1 - G.turn) ?? livres[Math.random() * Math.min(3, livres.length) | 0] };
+  },
+  desenha(v, mesa, send) {
+    mesa.innerHTML = '<div class="g" id="t"></div>';
+    v.t.forEach((p, k) => cria(mesa.firstChild, 'button', '', 'p' + p, () => send({ c: k % 7 })).disabled = v.turn !== v.eu || v.fim);
+  }
+});
+</script><script>
+addEventListener('load',()=>{const s=new URLSearchParams(location.search).get('sala');if(!s)return;
+const i=['mm-code','code','cod','sala'].map(id=>document.getElementById(id)).find(e=>e&&e.tagName==='INPUT');
+const b=document.querySelector('#entrar,[data-m="join"],[data-m="entrar"],button[onclick="join()"]');
+if(i&&b){i.value=s;b.click()}});
+</script>
+</body></html>

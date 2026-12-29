@@ -1,0 +1,48 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>General</title><link rel="stylesheet" href="jogos.css"><style>.g{display:grid;gap:3px;width:min(100%,440px);margin:8px auto}.g button{min-width:0;min-height:0;padding:0;aspect-ratio:1}.g button:disabled{opacity:1}#d button{width:56px;height:56px;font-size:44px;padding:0;margin:3px;background:#fff8ea}#d .fica{outline:4px solid #ef4444;translate:0 -6px}table{margin:10px auto;border-collapse:collapse;font-size:14px}td,th{border:1px solid #fff3;padding:3px 8px}td button{min-height:32px;padding:2px 10px}</style></head><body><script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script><script src="sala.js"></script><script>
+const cria = (pai, tag, txt, cls, fn) => { const e = document.createElement(tag); e.textContent = txt || ''; e.className = cls || ''; if (fn) e.onclick = fn; pai.append(e); return e; };
+
+const CAT = ['Uns','Dois','Três','Quatros','Cincos','Seis','Trinca','Quadra','Full','Sequência','General','Chance'];
+function pontos(d, c) {
+  const n = [0,0,0,0,0,0]; d.forEach(v => n[v - 1]++);
+  const soma = d.reduce((a, b) => a + b, 0), max = Math.max(...n);
+  if (c < 6) return n[c] * (c + 1);
+  return [max >= 3 ? soma : 0, max >= 4 ? soma : 0, n.includes(3) && n.includes(2) ? 25 : 0, max === 1 && (!n[0] || !n[5]) ? 40 : 0, max === 5 ? 50 : 0, soma][c - 6];
+}
+const total = f => f.reduce((a, b) => a + (b || 0), 0);
+Sala({ id: 'general-gp-', titulo: 'General', som: true, regras: 'São até 3 rolagens por vez. Toque nos dados que quer guardar e anote em uma categoria. Vence quem somar mais.',
+  novo: n => ({ fichas: Array.from({ length: n }, () => Array(12).fill(null)), d: [1,1,1,1,1], fica: [], rol: 0, turn: 0, fim: false, msg: 'Partida iniciada.' }),
+  ver: G => ({ fichas: G.fichas, d: G.d, fica: G.fica, rol: G.rol }),
+  agir(G, i, a, nomes) {
+    if (a.t === 'rolar' && G.rol < 3) { G.d = G.d.map((v, k) => G.rol && G.fica[k] ? v : 1 + Math.random() * 6 | 0); G.rol++; G.msg = `${nomes[i]} rolou (${G.rol}/3).`; return true; }
+    if (a.t === 'fica' && G.rol) { G.fica[a.k] = !G.fica[a.k]; return true; }
+    if (a.t !== 'anotar' || !G.rol || G.fichas[i][a.c] !== null) return false;
+    const p = pontos(G.d, a.c); G.fichas[i][a.c] = p; G.msg = `${nomes[i]} marcou ${p} em ${CAT[a.c]}.`; G.rol = 0; G.fica = [];
+    if (G.fichas.every(f => f.every(v => v !== null))) { const t = G.fichas.map(total); G.fim = true; G.msg = `${nomes[t.indexOf(Math.max(...t))]} venceu com ${Math.max(...t)} pontos!`; }
+    else G.turn = (i + 1) % G.fichas.length;
+    return true;
+  },
+  bot(G) {
+    if (!G.rol) return { t: 'rolar' };
+    const livres = G.fichas[G.turn].map((v, c) => v === null ? c : -1).filter(c => c >= 0);
+    // prefere a categoria com mais pontos; sem pontos, risca a mais difícil
+    const c = [...livres].sort((a, b) => pontos(G.d, b) - pontos(G.d, a) || [10,9,8,7,6,0,1,2,3,4,5,11].indexOf(a) - [10,9,8,7,6,0,1,2,3,4,5,11].indexOf(b))[0];
+    return { t: 'anotar', c };
+  },
+  desenha(v, mesa, send) {
+    mesa.innerHTML = '<div id="d"></div><p></p><table></table>';
+    const [dados, p, tab] = mesa.children, minha = v.turn === v.eu && !v.fim;
+    v.d.forEach((n, k) => cria(dados, 'button', '⚀⚁⚂⚃⚄⚅'[n - 1], v.fica[k] ? 'fica' : '', () => send({ t: 'fica', k })).disabled = !minha || !v.rol);
+    cria(p, 'button', `Rolar (${3 - v.rol})`, '', () => send({ t: 'rolar' })).disabled = !minha || v.rol >= 3;
+    const linha = tag => cria(tab, 'tr');
+    const h = linha(); ['', ...v.nomes].forEach(n => cria(h, 'th', n));
+    CAT.forEach((nome, c) => { const r = linha(); cria(r, 'th', nome); v.fichas.forEach((f, i) => { const td = cria(r, 'td', f[c] === null ? '' : f[c]); if (minha && i === v.eu && f[c] === null && v.rol) cria(td, 'button', pontos(v.d, c), '', () => send({ t: 'anotar', c })); }); });
+    const r = linha(); cria(r, 'th', 'Total'); v.fichas.forEach(f => cria(r, 'th', total(f)));
+  }
+});
+</script><script>
+addEventListener('load',()=>{const s=new URLSearchParams(location.search).get('sala');if(!s)return;
+const i=['mm-code','code','cod','sala'].map(id=>document.getElementById(id)).find(e=>e&&e.tagName==='INPUT');
+const b=document.querySelector('#entrar,[data-m="join"],[data-m="entrar"],button[onclick="join()"]');
+if(i&&b){i.value=s;b.click()}});
+</script>
+</body></html>

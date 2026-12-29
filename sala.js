@@ -9,6 +9,8 @@ function Sala(J) {
     <p>${J.regras}</p><a href="index.html">🏠 Todos os jogos</a></div>
     <div id="sala" class="box" hidden><p id="info"></p><button id="comecar" hidden>Começar partida</button><button onclick="location.reload()">Sair</button></div>
     <div id="jogo" hidden><div><button onclick="location.reload()">☰ Menu</button> <button onclick="Som.mudo=!Som.mudo;this.textContent=Som.mudo?'🔇':'🔊'">🔊</button> <button id="denovo" hidden>Jogar de novo</button></div><p id="msg"></p><div id="mesa"></div><div id="hist"></div></div>`;
+  if (J.max === 2) { $('qtd').innerHTML = '<option value="1">1 computador</option>'; $('qtd').hidden = true; }
+  if (J.opcoes) $('qtd').insertAdjacentHTML('beforebegin', `<select id="modo">${J.opcoes.map(o => `<option>${o}</option>`).join('')}</select>`);
   let G, P = [], host = null, timer, placar, hist = [];
   const nome = () => $('nome').value.replace(/[<>&"']/g, '').trim() || 'Jogador';
   const tela = t => ['menu', 'sala', 'jogo'].forEach(x => $(x).hidden = x !== t);
@@ -19,7 +21,8 @@ function Sala(J) {
       if (v.fim && !antes.fim) Som.vitoria();
       else if (!v.fim && v.turn === v.eu && antes.turn !== v.eu) Som.vez();
     }
-    antes = { fim: v.fim, turn: v.turn };
+    if (J.som && antes && antes.msg !== v.msg) Som.pedra();
+    antes = { fim: v.fim, turn: v.turn, msg: v.msg };
     tela('jogo');
     $('msg').textContent = v.msg + (v.fim ? '' : v.turn === v.eu ? ' Sua vez.' : ` Vez de ${v.nomes[v.turn]}.`);
     $('denovo').hidden = !!host || !v.fim;
@@ -38,7 +41,7 @@ function Sala(J) {
   function comecar() {
     if (P.length < 2) return $('info').textContent += ' Espere pelo menos um amigo.';
     hist = [];
-    G = J.novo(P.length, placar = placar || P.map(() => 0));
+    G = J.novo(P.length, placar = placar || P.map(() => 0), J.opcoes && $('modo').value);
     atualiza();
   }
   $('comecar').onclick = $('denovo').onclick = comecar;
@@ -57,7 +60,7 @@ function Sala(J) {
     peer.on('connection', c => {
       c.on('data', m => {
         if (m.entrar === undefined) return acao(P.findIndex(p => p.c === c), m);
-        if (G || P.length >= 4) return c.close();
+        if (G || P.length >= (J.max || 4)) return c.close();
         P.push({ nome: String(m.entrar).replace(/[<>&"']/g, '').slice(0, 12), c }); lista();
       });
       c.on('close', () => {
@@ -117,3 +120,21 @@ const Som = (() => {
 })();
 const calmo = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const anima = (el, quadros, opcoes) => !calmo && el && el.animate(quadros, opcoes);
+
+// tabuleiro 8x8 de Damas e Xadrez: toque na peça e depois no destino
+function Tabuleiro8(mesa, v, pinta, send) {
+  const minha = v.turn === v.eu && !v.fim, ordem = [...Array(64).keys()];
+  if (v.eu === 1) ordem.reverse();
+  mesa.innerHTML = '<div class="b"></div>';
+  const desenha = sel => {
+    mesa.firstChild.innerHTML = '';
+    ordem.forEach(k => {
+      const b = document.createElement('button'), lance = v.lances.find(l => l.de === sel && l.para === k);
+      b.className = ((k % 8 + (k / 8 | 0)) % 2 ? 'e ' : '') + (k === sel ? 's ' : '') + (lance ? 'd' : '');
+      pinta(b, v.t[k]);
+      b.onclick = () => { if (!minha) return; if (lance) send(lance); else if (v.lances.some(l => l.de === k)) desenha(k); };
+      mesa.firstChild.append(b);
+    });
+  };
+  desenha(-1);
+}

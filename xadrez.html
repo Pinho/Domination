@@ -1,0 +1,36 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Xadrez</title><link rel="stylesheet" href="jogos.css"><style>.g{display:grid;gap:3px;width:min(100%,440px);margin:8px auto}.g button{min-width:0;min-height:0;padding:0;aspect-ratio:1}.g button:disabled{opacity:1}.b{display:grid;grid-template-columns:repeat(8,1fr);width:min(100%,440px);margin:8px auto;border:6px solid #7a4a2b;border-radius:8px}.b button{aspect-ratio:1;min-width:0;min-height:0;padding:0;border-radius:0;background:#f0d9b5;color:#111;font-size:clamp(26px,9vw,44px);line-height:1;opacity:1!important}.b button.e{background:#9c6b47}.b button.s{background:#ffd166}.b button.d{box-shadow:inset 0 0 0 4px #22c55e}</style></head><body><script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script><script src="sala.js"></script><script>
+const cria = (pai, tag, txt, cls, fn) => { const e = document.createElement(tag); e.textContent = txt || ''; e.className = cls || ''; if (fn) e.onclick = fn; pai.append(e); return e; };
+
+const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }, GLIFO = { p: '♟\uFE0E', n: '♞', b: '♝', r: '♜', q: '♛', k: '♚' };
+const casa = s => (8 - +s[1]) * 8 + s.charCodeAt(0) - 97;
+const material = (g, cor) => g.board().flat().reduce((s, p) => s + (p ? (p.color === cor ? 1 : -1) * VAL[p.type] : 0), 0);
+Sala({ id: 'xadrez-gp-', titulo: 'Xadrez', max: 2, som: true, regras: 'Quem cria a partida joga de brancas. O peão que chega ao fim vira dama.',
+  novo: () => ({ j: new Chess(), turn: 0, fim: false, msg: 'Partida iniciada.' }),
+  ver: G => ({ t: G.j.board().flat(), lances: G.j.moves({ verbose: true }).map(m => ({ de: casa(m.from), para: casa(m.to), from: m.from, to: m.to })) }),
+  agir(G, i, a, nomes) {
+    const m = G.j.move({ from: a.from, to: a.to, promotion: 'q' });
+    if (!m) return false;
+    G.msg = `${nomes[i]}: ${m.san}.`;
+    if (G.j.in_checkmate()) { G.fim = true; G.msg = `Xeque-mate! ${nomes[i]} venceu.`; }
+    else if (G.j.in_draw() || G.j.in_stalemate() || G.j.in_threefold_repetition()) { G.fim = true; G.msg = 'Empate.'; }
+    else { G.turn = 1 - i; if (G.j.in_check()) G.msg += ' Xeque!'; }
+    return true;
+  },
+  bot(G) {   // olha o próprio lance e a melhor resposta
+    const g = G.j, cor = g.turn();
+    return g.moves({ verbose: true }).map(m => {
+      g.move(m);
+      let pior = g.in_checkmate() ? 999 : material(g, cor);
+      if (pior < 999) for (const r of g.moves()) { g.move(r); pior = Math.min(pior, g.in_checkmate() ? -999 : material(g, cor)); g.undo(); }
+      g.undo(); return [pior + Math.random() * .5, m];
+    }).sort((a, b) => b[0] - a[0])[0][1];
+  },
+  desenha: (v, mesa, send) => Tabuleiro8(mesa, v, (b, p) => { if (p) { b.textContent = GLIFO[p.type]; b.style.color = p.color === 'w' ? '#fff' : '#111'; b.style.textShadow = p.color === 'w' ? '0 0 3px #000,0 0 2px #000' : 'none'; } }, send)
+});
+</script><script>
+addEventListener('load',()=>{const s=new URLSearchParams(location.search).get('sala');if(!s)return;
+const i=['mm-code','code','cod','sala'].map(id=>document.getElementById(id)).find(e=>e&&e.tagName==='INPUT');
+const b=document.querySelector('#entrar,[data-m="join"],[data-m="entrar"],button[onclick="join()"]');
+if(i&&b){i.value=s;b.click()}});
+</script>
+</body></html>

@@ -1,0 +1,61 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Damas</title><link rel="stylesheet" href="jogos.css"><style>.g{display:grid;gap:3px;width:min(100%,440px);margin:8px auto}.g button{min-width:0;min-height:0;padding:0;aspect-ratio:1}.g button:disabled{opacity:1}.b{display:grid;grid-template-columns:repeat(8,1fr);width:min(100%,440px);margin:8px auto;border:6px solid #7a4a2b;border-radius:8px}.b button{aspect-ratio:1;min-width:0;min-height:0;padding:0;border-radius:0;background:#f0d9b5;color:#111;font-size:clamp(26px,9vw,44px);line-height:1;opacity:1!important}.b button.e{background:#9c6b47}.b button.s{background:#ffd166}.b button.d{box-shadow:inset 0 0 0 4px #22c55e}.b i{display:block;width:76%;height:76%;margin:auto;border-radius:50%;border:2px solid #0006;box-shadow:0 3px 0 #0007;font:normal 22px/1.3 system-ui}.b i.a{background:#fff8ea;color:#a16207}.b i.z{background:#222;color:#ffd166}</style></head><body><script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script><script src="sala.js"></script><script>
+const cria = (pai, tag, txt, cls, fn) => { const e = document.createElement(tag); e.textContent = txt || ''; e.className = cls || ''; if (fn) e.onclick = fn; pai.append(e); return e; };
+
+const dono = p => p ? (p - 1) % 2 : -1;
+function lances(t, j) {
+  const todos = [];
+  t.forEach((p, de) => {
+    if (dono(p) !== j) return;
+    const dama = p > 2, b = [...t]; b[de] = 0;
+    const anda = (k, cap) => {
+      let comeu = false;
+      for (const [dx, dy] of [[1,1],[-1,1],[1,-1],[-1,-1]]) {
+        let x = k % 8 + dx, y = (k / 8 | 0) + dy, alvo = -1;
+        const dentro = () => x >= 0 && x < 8 && y >= 0 && y < 8;
+        for (let n = 1; dentro() && (dama || n <= 2); n++, x += dx, y += dy) {
+          const q = y * 8 + x;
+          if (b[q]) { if (alvo >= 0 || dono(b[q]) === j || cap.includes(q) || (!dama && n > 1)) break; alvo = q; }
+          else if (alvo >= 0) { comeu = true; anda(q, [...cap, alvo]); }
+          else if (!cap.length && (dama || (n === 1 && dy === (j ? 1 : -1)))) todos.push({ de, para: q, cap: [] });
+          else if (!dama) break;
+        }
+      }
+      if (!comeu && cap.length) todos.push({ de, para: k, cap });
+    };
+    anda(de, []);
+  });
+  const max = Math.max(0, ...todos.map(l => l.cap.length));   // lei da maioria
+  return todos.filter(l => l.cap.length === max);
+}
+function aplica(t, l) {
+  const n = [...t]; let p = n[l.de]; n[l.de] = 0; l.cap.forEach(k => n[k] = 0);
+  if (p < 3 && (l.para / 8 | 0) === (p === 1 ? 0 : 7)) p += 2;
+  n[l.para] = p; return n;
+}
+Sala({ id: 'damas-gp-', titulo: 'Damas', max: 2, som: true, regras: 'Regras brasileiras: captura obrigatória (a maior), peça comum come para trás e a dama anda várias casas.',
+  novo: () => ({ t: Array.from({ length: 64 }, (_, k) => (k % 8 + (k / 8 | 0)) % 2 ? k < 24 ? 2 : k > 39 ? 1 : 0 : 0), parado: 0, turn: 0, fim: false, msg: 'Partida iniciada.' }),
+  ver: G => ({ t: G.t, lances: lances(G.t, G.turn) }),
+  agir(G, i, a, nomes) {
+    const l = lances(G.t, i).find(l => l.de === a.de && l.para === a.para && String(l.cap) === String(a.cap));
+    if (!l) return false;
+    G.parado = l.cap.length || G.t[l.de] < 3 ? 0 : G.parado + 1;
+    G.t = aplica(G.t, l); G.msg = `${nomes[i]} ${l.cap.length ? 'capturou ' + l.cap.length : 'moveu'}.`;
+    if (!lances(G.t, 1 - i).length) { G.fim = true; G.msg = `${nomes[i]} venceu!`; }
+    else if (G.parado >= 40) { G.fim = true; G.msg = 'Empate.'; }
+    else G.turn = 1 - i;
+    return true;
+  },
+  bot(G) {
+    const j = G.turn;
+    const nota = l => { const n = aplica(G.t, l); return l.cap.length * 3 + (n[l.para] !== G.t[l.de] ? 2 : 0) - (lances(n, 1 - j)[0]?.cap.length || 0) * 3 + Math.random(); };
+    return lances(G.t, j).map(l => [nota(l), l]).sort((a, b) => b[0] - a[0])[0][1];
+  },
+  desenha: (v, mesa, send) => Tabuleiro8(mesa, v, (b, p) => { if (p) cria(b, 'i', p > 2 ? '★' : '', p % 2 ? 'a' : 'z'); }, send)
+});
+</script><script>
+addEventListener('load',()=>{const s=new URLSearchParams(location.search).get('sala');if(!s)return;
+const i=['mm-code','code','cod','sala'].map(id=>document.getElementById(id)).find(e=>e&&e.tagName==='INPUT');
+const b=document.querySelector('#entrar,[data-m="join"],[data-m="entrar"],button[onclick="join()"]');
+if(i&&b){i.value=s;b.click()}});
+</script>
+</body></html>
