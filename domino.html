@@ -71,6 +71,24 @@ Sala({
       <div id="cadeia" class="fila"></div><div id="lado" class="fila"></div><div id="mao" class="fila"></div><div class="fila"></div>`;
     const [, , cadeia, lado, mao, extra] = mesa.children;
     trilha(cadeia, v.cadeia);
+    const ant = mesa.ant;
+    mesa.ant = { cadeia: v.cadeia.map(String), mao: v.mao.length };
+    mesa.depois = () => {
+      const pedras = cadeia.children, n = v.cadeia.length;
+      if (ant && n === ant.cadeia.length + 1) {
+        // a pedra nova cai na ponta em que foi jogada
+        const el = pedras[ant.cadeia.length && ant.cadeia[0] !== String(v.cadeia[0]) ? 0 : n - 1];
+        anima(el, [{ transform: 'translateY(60px) scale(2) rotate(25deg)', opacity: 0 }, { transform: 'scale(.9)', opacity: 1, offset: .8 }, { transform: 'none' }], { duration: 420, easing: 'ease-in' });
+        anima(cadeia, [{ translate: '0 0' }, { translate: '0 5px' }, { translate: '0 -3px' }, { translate: '0 0' }], { duration: 180, delay: 340 });
+        Som.pedra(.34);
+      }
+      const nova = !ant || !n && ant.cadeia.length;
+      if (nova || v.mao.length > ant.mao) [...mao.children].slice(nova ? 0 : ant.mao).forEach((el, k) => {
+        anima(el, [{ transform: 'translateY(-90px) rotate(-20deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, delay: k * 90, fill: 'backwards' });
+        Som.pedra(k * .09);
+      });
+      else if (ant.cadeia.length === n && /comprou/.test(v.msg)) Som.comprar();
+    };
     const botao = (pai, html, fn, cls = '') => { const b = document.createElement('button'); b.innerHTML = html; b.className = cls; b.onclick = fn; pai.append(b); return b; };
     let algum = false;
     v.mao.forEach((p, k) => {
@@ -83,6 +101,7 @@ Sala({
         botao(lado, 'Ponta direita ➡', () => send({ t: 'jogar', k, lado: 'd' }));
       }, 'd v').disabled = !l.length;
     });
+    mesa.depois();
     if (minha && !algum) botao(extra, v.monte ? `Comprar (${v.monte})` : 'Passar', () => send({ t: v.monte ? 'comprar' : 'passar' }));
   }
 });

@@ -12,11 +12,11 @@ const passa = G => { G.turn = (G.turn + 1) % G.pecas.length; G.dado = 0; };
 Sala({
   id: 'ludo-gp-', titulo: '<svg viewBox="0 0 300 150"><g transform="translate(45 75)"><ellipse cy="38" rx="21" ry="6" fill="#0006"/><path d="M-18 36Q-16 10-7 2h14Q16 10 18 36Z" fill="#d62839" stroke="#fff" stroke-width="3"/><circle cy="-8" r="13" fill="#d62839" stroke="#fff" stroke-width="3"/><circle cx="-4" cy="-12" r="4" fill="#fff8"/></g><g transform="translate(88 100)"><ellipse cy="38" rx="21" ry="6" fill="#0006"/><path d="M-18 36Q-16 10-7 2h14Q16 10 18 36Z" fill="#1b8a3f" stroke="#fff" stroke-width="3"/><circle cy="-8" r="13" fill="#1b8a3f" stroke="#fff" stroke-width="3"/><circle cx="-4" cy="-12" r="4" fill="#fff8"/></g><g transform="translate(212 100)"><ellipse cy="38" rx="21" ry="6" fill="#0006"/><path d="M-18 36Q-16 10-7 2h14Q16 10 18 36Z" fill="#e6a100" stroke="#fff" stroke-width="3"/><circle cy="-8" r="13" fill="#e6a100" stroke="#fff" stroke-width="3"/><circle cx="-4" cy="-12" r="4" fill="#fff8"/></g><g transform="translate(255 75)"><ellipse cy="38" rx="21" ry="6" fill="#0006"/><path d="M-18 36Q-16 10-7 2h14Q16 10 18 36Z" fill="#1d63c6" stroke="#fff" stroke-width="3"/><circle cy="-8" r="13" fill="#1d63c6" stroke="#fff" stroke-width="3"/><circle cx="-4" cy="-12" r="4" fill="#fff8"/></g><g transform="rotate(-12 150 62)"><rect x="112" y="24" width="76" height="76" rx="17" fill="#fffaf0" stroke="#d9c79c" stroke-width="5"/><circle cx="130" cy="42" r="7" fill="#d62839"/><circle cx="170" cy="42" r="7" fill="#d62839"/><circle cx="150" cy="62" r="7" fill="#d62839"/><circle cx="130" cy="82" r="7" fill="#d62839"/><circle cx="170" cy="82" r="7" fill="#d62839"/></g></svg><br>Ludo',
   regras: 'Tire 6 para sair da base. O 6 dá outra jogada. Caia sobre um rival para mandá-lo de volta, menos nas casas com estrela. Leve as 4 peças ao centro.',
-  novo: n => ({ pecas: Array.from({ length: n }, () => [-1,-1,-1,-1]), cores: n === 2 ? [0,2] : [0,1,2,3].slice(0, n), turn: 0, dado: 0, ultimo: 0, fim: false, msg: 'Partida iniciada.' }),
-  ver: G => ({ pecas: G.pecas, cores: G.cores, dado: G.dado, ultimo: G.ultimo }),
+  novo: n => ({ pecas: Array.from({ length: n }, () => [-1,-1,-1,-1]), cores: n === 2 ? [0,2] : [0,1,2,3].slice(0, n), turn: 0, dado: 0, ultimo: 0, rolagens: 0, fim: false, msg: 'Partida iniciada.' }),
+  ver: G => ({ pecas: G.pecas, cores: G.cores, dado: G.dado, ultimo: G.ultimo, rolagens: G.rolagens }),
   agir(G, i, a, nomes) {
     if (a.t === 'dado' && !G.dado) {
-      G.dado = G.ultimo = 1 + Math.random() * 6 | 0;
+      G.dado = G.ultimo = 1 + Math.random() * 6 | 0; G.rolagens++;
       G.msg = `${nomes[i]} tirou ${G.dado}.`;
       const op = [0,1,2,3].filter(k => move(G, i, k));
       if (!op.length) { G.msg += ' Sem jogada.'; passa(G); }
@@ -54,13 +54,28 @@ Sala({
     TRILHA.forEach(([x, y], n) => poe(x, y, n % 13 ? 'color:#777' : `background:${COR[n / 13]}`, n % 13 === 0 || n % 13 === 8 ? '★' : ''));
     RETA.forEach((f, c) => [1,2,3,4,5].forEach(n => poe(...f(n), `background:${COR[c]}`)));
     poe(6, 6, `background:conic-gradient(from -45deg,${COR[1]} 25%,${COR[2]} 0 50%,${COR[3]} 0 75%,${COR[0]} 0)`, '', 'div', 'c', 3);
+    const ant = mesa.ant, rolou = ant && v.rolagens > ant.rolagens, espera = rolou ? 450 : 0;
+    mesa.ant = { rolagens: v.rolagens, pecas: v.pecas.map(r => [...r]) };
+    const celula = (c, k, p) => p < 0 ? [CASA[c][0] + 1 + (k % 2), CASA[c][1] + (k >> 1) + 1] : p <= 50 ? TRILHA[casa(c, p)] : p < 56 ? RETA[c](p - 50) : RETA[c](6);
     v.pecas.forEach((r, i) => r.forEach((p, k) => {
       const c = v.cores[i];
       const [x, y] = p < 0 ? [CASA[c][0] + 1 + (k % 2), CASA[c][1] + (k >> 1) + 1] : p <= 50 ? TRILHA[casa(c, p)] : p < 56 ? RETA[c](p - 50) : RETA[c](6);
       const pode = i === v.eu && v.turn === v.eu && !v.fim && move(v, i, k);
       const b = poe(x, y, `background:${COR[c]};translate:${p < 0 ? `${k % 2 ? 40 : -40}% ${k > 1 ? 40 : -40}%;scale:1.3` : `${(k - 1.5) * 14}% ${(i - 1.5) * 14}%`}`, k + 1, 'button', 'pc' + (pode ? ' pode' : ''));
       b.disabled = !pode; b.onclick = () => send({ t: 'peca', k });
+      const de = ant && ant.pecas[i][k];
+      if (!ant || de === p) return;
+      // caminho casa a casa; peça capturada volta direto para a base
+      const passos = p < 0 ? [de, p] : de < 0 ? [-1, 0] : Array.from({ length: p - de + 1 }, (_, n) => de + n);
+      const lado = tab.clientWidth / 15, tempo = p < 0 ? 500 : (passos.length - 1) * 130, atraso = p < 0 ? espera + 700 : espera;
+      anima(b, passos.flatMap((q, n) => {
+        const [qx, qy] = celula(c, k, q), t = `translate(${(qx - x) * lado}px, ${(qy - y) * lado}px)`;
+        return n ? [{ transform: `${t} translateY(-${lado * .6}px) scale(1.25)`, offset: (n - .5) / (passos.length - 1) }, { transform: t, offset: n / (passos.length - 1) }] : [{ transform: t, offset: 0 }];
+      }), { duration: tempo, delay: atraso, fill: 'backwards' });
+      if (p < 0) Som.captura(atraso / 1000);
+      else for (let n = 1; n < passos.length; n++) Som.passo(atraso / 1000 + n * .13);
     }));
+    if (rolou) { Som.dado(); anima(dado, [{ transform: 'rotate(0) scale(1)' }, { transform: 'rotate(400deg) scale(1.4)' }, { transform: 'rotate(720deg) scale(1)' }], { duration: 450 }); }
     dado.textContent = v.ultimo ? '⚀⚁⚂⚃⚄⚅'[v.ultimo - 1] : '🎲';
     dado.style.background = COR[v.cores[v.turn]]; dado.style.color = '#fff';
     dado.disabled = v.turn !== v.eu || !!v.dado || v.fim; dado.onclick = () => send({ t: 'dado' });

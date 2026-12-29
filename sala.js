@@ -8,12 +8,18 @@ function Sala(J) {
     <input id="cod" placeholder="Código da sala" autocapitalize="off"><button id="entrar">Entrar na sala</button>
     <p>${J.regras}</p><a href="index.html">🏠 Todos os jogos</a></div>
     <div id="sala" class="box" hidden><p id="info"></p><button id="comecar" hidden>Começar partida</button><button onclick="location.reload()">Sair</button></div>
-    <div id="jogo" hidden><div><button onclick="location.reload()">☰ Menu</button> <button id="denovo" hidden>Jogar de novo</button></div><p id="msg"></p><div id="mesa"></div><div id="hist"></div></div>`;
+    <div id="jogo" hidden><div><button onclick="location.reload()">☰ Menu</button> <button onclick="Som.mudo=!Som.mudo;this.textContent=Som.mudo?'🔇':'🔊'">🔊</button> <button id="denovo" hidden>Jogar de novo</button></div><p id="msg"></p><div id="mesa"></div><div id="hist"></div></div>`;
   let G, P = [], host = null, timer, placar, hist = [];
   const nome = () => $('nome').value.replace(/[<>&"']/g, '').trim() || 'Jogador';
   const tela = t => ['menu', 'sala', 'jogo'].forEach(x => $(x).hidden = x !== t);
   const send = a => host ? host.send(a) : acao(0, a);
+  let antes = null;
   const desenha = v => {
+    if (antes) {
+      if (v.fim && !antes.fim) Som.vitoria();
+      else if (!v.fim && v.turn === v.eu && antes.turn !== v.eu) Som.vez();
+    }
+    antes = { fim: v.fim, turn: v.turn };
     tela('jogo');
     $('msg').textContent = v.msg + (v.fim ? '' : v.turn === v.eu ? ' Sua vez.' : ` Vez de ${v.nomes[v.turn]}.`);
     $('denovo').hidden = !!host || !v.fim;
@@ -76,3 +82,38 @@ function Sala(J) {
     });
   };
 }
+
+// sons gerados pelo navegador (liberados no primeiro toque)
+const Som = (() => {
+  let ac;
+  addEventListener('pointerdown', () => { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); });
+  const pode = () => ac && !api.mudo;
+  const nota = (f, t = 0, dur = .25, vol = .15) => {
+    if (!pode()) return;
+    const o = ac.createOscillator(), g = ac.createGain(), i = ac.currentTime + t;
+    o.type = 'triangle'; o.frequency.value = f;
+    g.gain.setValueAtTime(vol, i); g.gain.exponentialRampToValueAtTime(.001, i + dur);
+    o.connect(g).connect(ac.destination); o.start(i); o.stop(i + dur);
+  };
+  const batida = (f, t = 0, dur = .07, vol = 1) => {   // estalo de madeira/osso
+    if (!pode()) return;
+    const n = ac.sampleRate * dur | 0, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 6;
+    const s = ac.createBufferSource(), p = ac.createBiquadFilter(), g = ac.createGain();
+    s.buffer = b; p.type = 'bandpass'; p.frequency.value = f; p.Q.value = 1.5; g.gain.value = vol;
+    s.connect(p).connect(g).connect(ac.destination); s.start(ac.currentTime + t);
+  };
+  const api = {
+    mudo: false,
+    pedra: (t = 0) => { batida(1900, t); batida(350, t, .09); },
+    dado: () => [0, .07, .13, .22, .34].forEach(t => batida(1200 + Math.random() * 1200, t, .05, .8)),
+    passo: t => nota(420 + Math.random() * 60, t, .08),
+    captura: t => [500, 330, 200].forEach((f, i) => nota(f, t + i * .09)),
+    comprar: () => batida(900, 0, .15, .7),
+    vez: () => nota(660, .4, .3, .08),
+    vitoria: () => [523, 659, 784, 1047].forEach((f, i) => nota(f, .3 + i * .14, .4))
+  };
+  return api;
+})();
+const calmo = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const anima = (el, quadros, opcoes) => !calmo && el && el.animate(quadros, opcoes);
