@@ -1,0 +1,67 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Truco</title><link rel="stylesheet" href="jogos.css"><style>.g{display:grid;gap:3px;width:min(100%,440px);margin:8px auto}.g button{min-width:0;min-height:0;padding:0;aspect-ratio:1}.g button:disabled{opacity:1}.ct{display:inline-grid;place-content:center;width:54px;height:80px;background:#fff;color:#111;border-radius:8px;font:800 22px/1.15 system-ui;box-shadow:0 3px 8px #0008}.ct.v{color:#d00}.vazia{background:#0003;box-shadow:none;border:2px dashed #fff5}.rodada{display:flex;justify-content:center;gap:10px;background:#14684e;border:6px solid #7a4a2b;border-radius:20px;padding:14px 6px;max-width:520px;margin:auto}.rodada>div{display:flex;flex-direction:column;align-items:center;gap:4px;width:80px}.rodada .vez small{background:#ffd166;color:#111;border-radius:6px;padding:0 4px}.mao{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;margin-top:14px}.mao button{background:none;padding:0;min-height:0}.mao button:disabled{opacity:1;filter:brightness(.6)}.mao button:not(:disabled){translate:0 -6px}.acoes{display:flex;justify-content:center;gap:8px;margin-top:12px}</style></head><body><script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script><script src="sala.js"></script><script src="baralho.js"></script><script>
+const cria = (pai, tag, txt, cls, fn) => { const e = document.createElement(tag); e.textContent = txt || ''; e.className = cls || ''; if (fn) e.onclick = fn; pai.append(e); return e; };
+
+const ORD = ['4','5','6','7','Q','J','K','A','2','3'], FIXAS = ['7♦', 'A♠', '7♥', '4♣'];
+const forca = (G, c) => { if (G.mineiro) { const m = FIXAS.indexOf(c.v + NAIPE[c.n]); return m >= 0 ? 20 + m : ORD.indexOf(c.v); } return c.v === ORD[(ORD.indexOf(G.vira.v) + 1) % 10] ? 20 + c.n : ORD.indexOf(c.v); };
+const escada = G => G.mineiro ? [2,4,8,10,12] : [1,3,6,9,12];
+const NOMES = ['', 'Truco!', 'Seis!', 'Nove!', 'Doze!'];
+function mao(G) {
+  const b = Baralho(ORD), n = G.maos.length;
+  G.maos = G.maos.map((_, i) => b.slice(i * 3, i * 3 + 3)); G.vira = b[n * 3]; G.mesa = []; G.res = []; G.nivel = 0; G.pediu = -1; G.pedido = false; G.turn = G.pe = (G.pe + 1) % n;
+}
+function fecha(G, time, pts, nomes, texto) {
+  if (time >= 0) { G.tentos[time] += pts; texto += ` Dupla de ${nomes[time]}: +${pts}.`; }
+  G.msg = texto;
+  if (time >= 0 && G.tentos[time] >= 12) { G.fim = true; G.msg = `${texto} Venceu a partida!`; } else mao(G);
+}
+Sala({ id: 'truco-gp-', titulo: 'Truco', completa: [2, 4], som: true, opcoes: ['Paulista', 'Mineiro'], regras: 'Melhor de 3 vazas, até 12 pontos. Peça truco para aumentar o valor. Paulista usa a vira; mineiro tem manilhas fixas.',
+  novo(n, p, modo) { const G = { maos: Array(n).fill([]), mineiro: modo === 'Mineiro', tentos: [0,0], pe: -1, fim: false, msg: 'Partida iniciada.' }; mao(G); return G; },
+  ver(G, i) {
+    const t = i % 2, acoes = G.pedido ? [['aceita', 'Aceitar'], ['corre', 'Correr'], ...(G.nivel < 3 ? [['truco', NOMES[G.nivel + 2]]] : [])] : G.nivel < 4 && G.pediu !== t ? [['truco', NOMES[G.nivel + 1]]] : [];
+    return { mao: G.maos[i], mesa: G.mesa, cartas: G.maos.map(m => m.length), pode: G.pedido ? [] : [...G.maos[i].keys()], acoes, info: `${G.mineiro ? 'Mineiro' : 'Vira ' + G.vira.v + NAIPE[G.vira.n]} · Vale ${escada(G)[G.nivel]} · Nós ${G.tentos[t]} × ${G.tentos[1 - t]} · Vazas ${G.res.map(r => r < 0 ? '➖' : r === t ? '✅' : '❌').join('')}` };
+  },
+  agir(G, i, a, nomes) {
+    const t = i % 2, n = G.maos.length;
+    if (a.t === 'truco') {
+      if (G.pedido ? G.nivel >= 3 : G.nivel >= 4 || G.pediu === t) return false;
+      if (G.pedido) G.nivel++; else G.volta = i;
+      G.pedido = true; G.pediu = t; G.msg = `${nomes[i]}: ${NOMES[G.nivel + 1]}`; G.turn = (i + 1) % n; return true;
+    }
+    if (G.pedido) {
+      if (a.t === 'aceita') { G.nivel++; G.pedido = false; G.turn = G.volta; G.msg = `${nomes[i]} aceitou.`; return true; }
+      if (a.t === 'corre') { fecha(G, 1 - t, escada(G)[G.nivel], nomes, `${nomes[i]} correu.`); return true; }
+      return false;
+    }
+    if (!G.maos[i][a.k]) return false;
+    if (G.mesa.length === n) G.mesa = [];
+    const [c] = G.maos[i].splice(a.k, 1); G.mesa.push({ j: i, c }); G.msg = `${nomes[i]} jogou.`;
+    if (G.mesa.length < n) { G.turn = (i + 1) % n; return true; }
+    const max = Math.max(...G.mesa.map(x => forca(G, x.c))), top = G.mesa.filter(x => forca(G, x.c) === max);
+    const r = top.every(x => x.j % 2 === top[0].j % 2) ? top[0].j % 2 : -1;
+    G.res.push(r); G.turn = r < 0 ? G.mesa[0].j : top[0].j;
+    const v = [0, 1].map(x => G.res.filter(y => y === x).length), primeira = G.res.find(y => y >= 0) ?? -1;
+    let dono = v[0] === 2 ? 0 : v[1] === 2 ? 1 : null;
+    if (dono === null && G.res.length >= 2 && (G.res[0] < 0 || r < 0)) dono = G.res[0] < 0 && r < 0 ? (G.res.length === 3 ? -1 : null) : primeira;
+    if (dono === null && G.res.length === 3) dono = primeira;
+    if (dono !== null) { const mesa = G.mesa; fecha(G, dono, escada(G)[G.nivel], nomes, dono < 0 ? 'Mão empatada.' : 'Mão encerrada.'); G.mesa = mesa; }
+    else G.msg = r < 0 ? 'Vaza empatada.' : `${nomes[G.turn]} levou a vaza.`;
+    return true;
+  },
+  bot(G) {
+    const i = G.turn, m = G.maos[i], boas = m.filter(c => forca(G, c) >= 8).length;
+    if (G.pedido) return { t: boas || G.res.includes(i % 2) || Math.random() < .25 ? 'aceita' : 'corre' };
+    if (G.nivel === 0 && G.pediu !== i % 2 && Math.random() < (boas > 1 ? .4 : .07)) return { t: 'truco' };
+    const ordem = [...m.keys()].sort((a, b) => forca(G, m[a]) - forca(G, m[b])), mesa = G.mesa.length === G.maos.length ? [] : G.mesa;
+    if (!mesa.length) return { k: ordem.at(-1) };
+    const max = Math.max(...mesa.map(x => forca(G, x.c))), nosso = mesa.some(x => x.j % 2 === i % 2 && forca(G, x.c) === max);
+    return { k: nosso ? ordem[0] : ordem.find(k => forca(G, m[k]) > max) ?? ordem[0] };
+  },
+  desenha: Vazas
+});
+</script><script>
+addEventListener('load',()=>{const s=new URLSearchParams(location.search).get('sala');if(!s)return;
+const i=['mm-code','code','cod','sala'].map(id=>document.getElementById(id)).find(e=>e&&e.tagName==='INPUT');
+const b=document.querySelector('#entrar,[data-m="join"],[data-m="entrar"],button[onclick="join()"]');
+if(i&&b){i.value=s;b.click()}});
+</script>
+</body></html>

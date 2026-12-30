@@ -1,0 +1,44 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Copas</title><link rel="stylesheet" href="jogos.css"><style>.g{display:grid;gap:3px;width:min(100%,440px);margin:8px auto}.g button{min-width:0;min-height:0;padding:0;aspect-ratio:1}.g button:disabled{opacity:1}.ct{display:inline-grid;place-content:center;width:54px;height:80px;background:#fff;color:#111;border-radius:8px;font:800 22px/1.15 system-ui;box-shadow:0 3px 8px #0008}.ct.v{color:#d00}.vazia{background:#0003;box-shadow:none;border:2px dashed #fff5}.rodada{display:flex;justify-content:center;gap:10px;background:#14684e;border:6px solid #7a4a2b;border-radius:20px;padding:14px 6px;max-width:520px;margin:auto}.rodada>div{display:flex;flex-direction:column;align-items:center;gap:4px;width:80px}.rodada .vez small{background:#ffd166;color:#111;border-radius:6px;padding:0 4px}.mao{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;margin-top:14px}.mao button{background:none;padding:0;min-height:0}.mao button:disabled{opacity:1;filter:brightness(.6)}.mao button:not(:disabled){translate:0 -6px}.acoes{display:flex;justify-content:center;gap:8px;margin-top:12px}</style></head><body><script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script><script src="sala.js"></script><script src="baralho.js"></script><script>
+const cria = (pai, tag, txt, cls, fn) => { const e = document.createElement(tag); e.textContent = txt || ''; e.className = cls || ''; if (fn) e.onclick = fn; pai.append(e); return e; };
+
+const ORD = ['2','3','4','5','6','7','8','9','10','J','Q','K','A'];
+const forca = c => ORD.indexOf(c.v), vale = c => c.n === 2 ? 1 : c.n === 1 && c.v === 'Q' ? 13 : 0;
+function legais(G, i) {
+  const mao = G.maos[i], m = G.mesa.length === 4 ? [] : G.mesa, todos = [...mao.keys()];
+  if (!m.length && G.vazas === 0) return todos.filter(k => mao[k].n === 3 && mao[k].v === '2');
+  if (!m.length) { const s = todos.filter(k => mao[k].n !== 2); return G.quebrou || !s.length ? todos : s; }
+  const s = segue(mao, m), limpas = s.filter(k => !vale(mao[k]));
+  return G.vazas === 0 && limpas.length ? limpas : s;
+}
+Sala({ id: 'copas-gp-', titulo: 'Copas', completa: [4], som: true, regras: 'Fuja dos pontos: cada copas vale 1 e a dama de espadas 13. Quem pegar todos dá 26 aos rivais. A partida acaba nos 100.',
+  novo(n, placar) { if (placar.some(p => p >= 100)) placar.fill(0); const b = Baralho(ORD), maos = [0,1,2,3].map(i => b.slice(i * 13, i * 13 + 13).sort((x, y) => x.n - y.n || forca(x) - forca(y))); return { maos, mesa: [], vazas: 0, quebrou: false, pts: [0,0,0,0], placar, turn: maos.findIndex(m => m.some(c => c.n === 3 && c.v === '2')), fim: false, msg: 'Quem tem o 2 de paus começa.' }; },
+  ver: (G, i) => ({ mao: G.maos[i], mesa: G.mesa, cartas: G.maos.map(m => m.length), pode: legais(G, i), info: `Nesta mão: ${G.pts[i]} · Total: ${G.placar.join(' / ')}` }),
+  agir(G, i, { k }, nomes) {
+    if (!legais(G, i).includes(k)) return false;
+    if (G.mesa.length === 4) G.mesa = [];
+    const [c] = G.maos[i].splice(k, 1); G.mesa.push({ j: i, c }); G.msg = `${nomes[i]} jogou.`; if (c.n === 2) G.quebrou = true;
+    if (G.mesa.length < 4) { G.turn = (i + 1) % 4; return true; }
+    const g = G.mesa.filter(x => x.c.n === G.mesa[0].c.n).reduce((a, b) => forca(b.c) > forca(a.c) ? b : a).j;
+    G.pts[g] += G.mesa.reduce((s, x) => s + vale(x.c), 0); G.turn = g; G.vazas++; G.msg = `${nomes[g]} levou a vaza.`;
+    if (G.vazas === 13) {
+      const lua = G.pts.indexOf(26); G.pts.forEach((p, j) => G.placar[j] += lua < 0 ? p : j === lua ? 0 : 26); G.fim = true;
+      const v = G.placar.indexOf(Math.min(...G.placar)); G.msg = G.placar.some(p => p >= 100) ? `${nomes[v]} venceu a partida!` : `Fim da mão. ${nomes[v]} está na frente.`;
+    }
+    return true;
+  },
+  bot(G) {
+    const i = G.turn, mao = G.maos[i], m = G.mesa.length === 4 ? [] : G.mesa, op = legais(G, i).sort((a, b) => forca(mao[a]) - forca(mao[b]));
+    if (!m.length) return { k: op[0] };
+    if (mao[op[0]].n !== m[0].c.n) return { k: op.find(k => vale(mao[k]) === 13) ?? [...op].reverse().find(k => mao[k].n === 2) ?? op.at(-1) };
+    const teto = Math.max(...m.filter(x => x.c.n === m[0].c.n).map(x => forca(x.c)));
+    return { k: [...op].reverse().find(k => forca(mao[k]) < teto) ?? op[0] };
+  },
+  desenha: Vazas
+});
+</script><script>
+addEventListener('load',()=>{const s=new URLSearchParams(location.search).get('sala');if(!s)return;
+const i=['mm-code','code','cod','sala'].map(id=>document.getElementById(id)).find(e=>e&&e.tagName==='INPUT');
+const b=document.querySelector('#entrar,[data-m="join"],[data-m="entrar"],button[onclick="join()"]');
+if(i&&b){i.value=s;b.click()}});
+</script>
+</body></html>

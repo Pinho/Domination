@@ -2107,5 +2107,16 @@ const i=['mm-code','code','cod','sala'].map(id=>document.getElementById(id)).fin
 const b=document.querySelector('#entrar,[data-m="join"],[data-m="entrar"],button[onclick="join()"]');
 if(i&&b){i.value=s;b.click()}});
 </script>
+<script src="sala.js"></script>
+<script>
+(()=>{
+const log=document.getElementById('game-log-list');
+new MutationObserver(m=>{const t=m.flatMap(x=>[...x.addedNodes]).map(n=>n.textContent).join(' ');if(!t)return;
+if(/venceu/i.test(t))Som.vitoria();else if(/conquist/i.test(t))Som.captura(0);else if(/atac|batalha|perde/i.test(t))Som.dado();else Som.pedra();
+anima(log.lastElementChild,[{opacity:0,transform:'translateX(-20px)'},{opacity:1,transform:'none'}],{duration:250});
+}).observe(log,{childList:true});
+document.getElementById('bp-roll-btn').addEventListener('click',()=>{Som.dado();document.querySelectorAll('.dice-board').forEach(e=>anima(e,[0,-9,8,-6,4,0].map(a=>({rotate:a+'deg'})),{duration:450}))},true);
+})();
+</script>
 </body>
 </html>

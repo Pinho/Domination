@@ -1,0 +1,34 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sueca</title><link rel="stylesheet" href="jogos.css"><style>.g{display:grid;gap:3px;width:min(100%,440px);margin:8px auto}.g button{min-width:0;min-height:0;padding:0;aspect-ratio:1}.g button:disabled{opacity:1}.ct{display:inline-grid;place-content:center;width:54px;height:80px;background:#fff;color:#111;border-radius:8px;font:800 22px/1.15 system-ui;box-shadow:0 3px 8px #0008}.ct.v{color:#d00}.vazia{background:#0003;box-shadow:none;border:2px dashed #fff5}.rodada{display:flex;justify-content:center;gap:10px;background:#14684e;border:6px solid #7a4a2b;border-radius:20px;padding:14px 6px;max-width:520px;margin:auto}.rodada>div{display:flex;flex-direction:column;align-items:center;gap:4px;width:80px}.rodada .vez small{background:#ffd166;color:#111;border-radius:6px;padding:0 4px}.mao{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;margin-top:14px}.mao button{background:none;padding:0;min-height:0}.mao button:disabled{opacity:1;filter:brightness(.6)}.mao button:not(:disabled){translate:0 -6px}.acoes{display:flex;justify-content:center;gap:8px;margin-top:12px}</style></head><body><script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script><script src="sala.js"></script><script src="baralho.js"></script><script>
+const cria = (pai, tag, txt, cls, fn) => { const e = document.createElement(tag); e.textContent = txt || ''; e.className = cls || ''; if (fn) e.onclick = fn; pai.append(e); return e; };
+
+const ORD = ['2','3','4','5','6','Q','J','K','7','A'], PTS = { A: 11, 7: 10, K: 4, J: 3, Q: 2 };
+const bate = (a, b, t) => a.n === b.n ? ORD.indexOf(a.v) > ORD.indexOf(b.v) : a.n === t;
+const lider = (m, t) => m.reduce((x, y) => bate(y.c, x.c, t) ? y : x);
+Sala({ id: 'sueca-gp-', titulo: 'Sueca', completa: [4], som: true, regras: '4 jogadores em duplas (os que se sentam frente a frente). Siga o naipe; o trunfo vence os outros. Faça mais de 60 pontos.',
+  novo(n, placar) { const b = Baralho(ORD), maos = [0,1,2,3].map(i => b.slice(i * 10, i * 10 + 10).sort((x, y) => x.n - y.n || ORD.indexOf(x.v) - ORD.indexOf(y.v))); return { maos, trunfo: b[39].n, mesa: [], pts: [0,0], placar, turn: Math.random() * 4 | 0, fim: false, msg: 'Partida iniciada.' }; },
+  ver: (G, i) => ({ mao: G.maos[i], mesa: G.mesa, cartas: G.maos.map(m => m.length), pode: segue(G.maos[i], G.mesa.length < 4 ? G.mesa : []), info: `Trunfo ${NAIPE[G.trunfo]} · Sua dupla ${G.pts[i % 2]} × ${G.pts[1 - i % 2]} · Vitórias ${G.placar[i]}` }),
+  agir(G, i, { k }, nomes) {
+    if (G.mesa.length === 4) G.mesa = [];
+    if (!segue(G.maos[i], G.mesa).includes(k)) return false;
+    const [c] = G.maos[i].splice(k, 1); G.mesa.push({ j: i, c }); G.msg = `${nomes[i]} jogou.`;
+    if (G.mesa.length < 4) { G.turn = (i + 1) % 4; return true; }
+    const g = lider(G.mesa, G.trunfo).j; G.pts[g % 2] += G.mesa.reduce((s, x) => s + (PTS[x.c.v] || 0), 0); G.turn = g; G.msg = `${nomes[g]} levou a vaza.`;
+    if (!G.maos[i].length) { G.fim = true; const d = G.pts[0] > 60 ? 0 : G.pts[1] > 60 ? 1 : -1; if (d >= 0) { G.placar[d]++; G.placar[d + 2]++; } G.msg = d < 0 ? 'Empate: 60 a 60.' : `${nomes[d]} e ${nomes[d + 2]} venceram com ${G.pts[d]} pontos!`; }
+    return true;
+  },
+  bot(G) {
+    const m = G.mesa.length === 4 ? [] : G.mesa, mao = G.maos[G.turn], op = segue(mao, m).sort((a, b) => ORD.indexOf(mao[a].v) - ORD.indexOf(mao[b].v));
+    if (!m.length) return { k: op.at(-1) };
+    const top = lider(m, G.trunfo);
+    if (top.j % 2 === G.turn % 2) return { k: op.at(-1) };
+    return { k: op.find(k => bate(mao[k], top.c, G.trunfo)) ?? op[0] };
+  },
+  desenha: Vazas
+});
+</script><script>
+addEventListener('load',()=>{const s=new URLSearchParams(location.search).get('sala');if(!s)return;
+const i=['mm-code','code','cod','sala'].map(id=>document.getElementById(id)).find(e=>e&&e.tagName==='INPUT');
+const b=document.querySelector('#entrar,[data-m="join"],[data-m="entrar"],button[onclick="join()"]');
+if(i&&b){i.value=s;b.click()}});
+</script>
+</body></html>

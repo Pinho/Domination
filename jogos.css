@@ -7,3 +7,15 @@ button{background:#ffd166;color:#1b1b2f;cursor:pointer}button:disabled{opacity:.
 a{color:#fff}
 *{box-sizing:border-box}
 #hist{font-size:13px;opacity:.65;margin-top:12px}
+
+.box{margin:16px auto;padding:20px;border-radius:24px;background:#0006;border:1px solid #ffffff2a;box-shadow:0 20px 50px #0009}
+.box h1{font-size:40px;margin:4px 0;line-height:1.1}.box p{font-size:14px;opacity:.85;margin:4px 0}
+.arte{display:flex;justify-content:center;height:112px}
+.arte span{display:grid;place-items:center;width:70px;height:96px;margin:0 -6px;border-radius:12px;background:linear-gradient(160deg,#fffef8,#ecdfbd);color:#1b1b2f;font-size:38px;box-shadow:0 6px 0 #bfa971,0 12px 20px #0009;rotate:var(--r);animation:entra .5s var(--d) backwards}
+@keyframes entra{from{opacity:0;translate:0 40px}}
+button{box-shadow:0 4px 0 #0007;transition:filter .15s,scale .1s}button:hover:not(:disabled){filter:brightness(1.12)}button:active:not(:disabled){scale:.94}
+.box button{background:linear-gradient(#ffe08a,#f4ac14)}
+#msg{display:inline-block;background:#0008;border:1px solid #ffffff2a;border-radius:99px;padding:8px 18px;font-weight:700}
+#mesa>.g,#mesa>.b{box-shadow:0 14px 30px #0009}
+table{background:#0005;border-radius:8px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

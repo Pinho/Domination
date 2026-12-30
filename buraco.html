@@ -1,0 +1,89 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Buraco</title><link rel="stylesheet" href="jogos.css"><style>.g{display:grid;gap:3px;width:min(100%,440px);margin:8px auto}.g button{min-width:0;min-height:0;padding:0;aspect-ratio:1}.g button:disabled{opacity:1}.ct{display:inline-grid;place-content:center;width:40px;height:58px;background:#fff;color:#111;border-radius:6px;font:800 17px/1.15 system-ui;box-shadow:0 2px 5px #0008}.ct.v{color:#d00}.jogos{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;min-height:66px;padding:6px;background:#14684e;border-radius:12px;margin:4px 0}.jogos button,.mao button{background:none;padding:0;min-height:0;opacity:1}.jogos .ct{margin-left:-24px}.jogos .ct:first-child{margin-left:0}.jogos .can{outline:3px solid #ffd166;border-radius:6px}.mao{display:flex;flex-wrap:wrap;justify-content:center;gap:3px;margin:10px 0}.mao .sel{translate:0 -8px;outline:3px solid #22c55e;border-radius:6px}.ac button{margin:3px}</style></head><body><script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script><script src="sala.js"></script><script src="baralho.js"></script><script>
+const cria = (pai, tag, txt, cls, fn) => { const e = document.createElement(tag); e.textContent = txt || ''; e.className = cls || ''; if (fn) e.onclick = fn; pai.append(e); return e; };
+
+const ORD = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+const valor = c => c.v === 'A' ? 15 : c.v === '2' || ORD.indexOf(c.v) > 6 ? 10 : 5;
+// sequência do mesmo naipe, com no máximo um 2 como curinga
+function sequencia(cs) {
+  if (cs.length < 3 || cs.length > 14) return null;
+  for (const w of [null, ...cs.filter(c => c.v === '2')]) {
+    const nat = cs.filter(c => c !== w);
+    if (nat.some(c => c.n !== nat[0].n)) continue;
+    for (const alto of [1, 14]) {
+      let usouAlto = false;
+      const vs = nat.map(c => { if (c.v !== 'A') return ORD.indexOf(c.v) + 1; if (alto === 14 && !usouAlto) { usouAlto = true; return 14; } return 1; });
+      if (new Set(vs).size < vs.length || Math.max(...vs) - Math.min(...vs) + 1 - vs.length > (w ? 1 : 0)) continue;
+      const ordem = nat.map((c, i) => [vs[i], c]).sort((a, b) => a[0] - b[0]);
+      if (w) { const k = ordem.findIndex((x, i) => i && x[0] - ordem[i - 1][0] > 1); ordem.splice(k < 0 ? ordem.length : k, 0, [0, w]); }
+      return { cartas: ordem.map(x => x[1]), limpa: !w };
+    }
+  }
+  return null;
+}
+const canastra = j => j.cartas.length >= 7;
+const podeZerar = (G, t, novo) => !G.pegou[t] || G.jogos[t].some(canastra) || (novo && canastra(novo));
+function morto(G, i) { const t = i % 2; if (!G.maos[i].length && !G.pegou[t] && G.mortos.length) { G.maos[i] = G.mortos.pop(); G.pegou[t] = true; G.msg += ' Pegou o morto.'; } }
+function fim(G, bateu, nomes) {
+  const pts = [0, 1].map(t => G.jogos[t].reduce((s, j) => s + j.cartas.reduce((a, c) => a + valor(c), 0) + (canastra(j) ? j.limpa ? 200 : 100 : 0), 0) - G.maos.filter((m, i) => i % 2 === t).flat().reduce((a, c) => a + valor(c), 0) - (G.pegou[t] ? 0 : 100) + (bateu === t ? 100 : 0));
+  pts.forEach((p, t) => G.placar[t] += p); G.fim = true;
+  G.msg = `Fim da mão: ${nomes[0]} ${pts[0]} × ${pts[1]} ${nomes[1]}. Total ${G.placar[0]} × ${G.placar[1]}${Math.max(...G.placar) >= 3000 ? '. Partida encerrada!' : '.'}`;
+}
+Sala({ id: 'buraco-gp-', titulo: 'Buraco', completa: [2, 4], som: true, regras: 'Buraco aberto: baixe sequências do mesmo naipe (o 2 é curinga). Compre ou pegue o lixo, baixe e descarte. Para bater, sua dupla precisa de uma canastra (7 cartas). Toque nas cartas para selecionar.',
+  novo(n, placar) {
+    if (Math.max(...placar) >= 3000) placar.fill(0);
+    const b = [...Baralho(ORD), ...Baralho(ORD)].sort(() => Math.random() - .5);
+    return { maos: Array.from({ length: n }, () => b.splice(0, 11)), mortos: [b.splice(0, 11), b.splice(0, 11)], lixo: b.splice(0, 1), monte: b, jogos: [[], []], pegou: [false, false], comprou: false, placar, turn: 0, fim: false, msg: 'Partida iniciada.' };
+  },
+  ver: (G, i) => ({ mao: G.maos[i], jogos: [G.jogos[i % 2], G.jogos[1 - i % 2]], lixo: G.lixo, monte: G.monte.length, cartas: G.maos.map(m => m.length), comprou: G.comprou, placar: [G.placar[i % 2], G.placar[1 - i % 2]] }),
+  agir(G, i, a, nomes) {
+    const t = i % 2, mao = G.maos[i];
+    if (!G.comprou) {
+      if (a.t === 'monte') { if (!G.monte.length && G.mortos.length) G.monte = G.mortos.pop(); if (!G.monte.length) { fim(G, -1, nomes); return true; } mao.push(G.monte.pop()); }
+      else if (a.t === 'lixo' && G.lixo.length) mao.push(...G.lixo.splice(0));
+      else return false;
+      G.comprou = true; G.msg = `${nomes[i]} comprou${a.t === 'lixo' ? ' o lixo' : ''}.`; return true;
+    }
+    const ks = [...new Set(a.ks || [])].filter(k => mao[k]), sel = ks.map(k => mao[k]), sobra = mao.length - sel.length;
+    if (a.t === 'baixar') {
+      const alvo = a.j >= 0 ? G.jogos[t][a.j] : null, novo = sel.length && sequencia([...(alvo ? alvo.cartas : []), ...sel]);
+      if (!novo || (sobra < 2 && !podeZerar(G, t, novo))) return false;
+      if (alvo) G.jogos[t][a.j] = novo; else G.jogos[t].push(novo);
+      G.maos[i] = mao.filter((c, k) => !ks.includes(k)); G.msg = `${nomes[i]} baixou.`; morto(G, i);
+      if (!G.maos[i].length) fim(G, t, nomes);
+      return true;
+    }
+    if (a.t !== 'descartar' || sel.length !== 1 || (!sobra && !podeZerar(G, t))) return false;
+    G.lixo.push(...mao.splice(ks[0], 1)); G.msg = `${nomes[i]} descartou.`; morto(G, i); G.comprou = false;
+    if (!G.maos[i].length) fim(G, t, nomes); else G.turn = (i + 1) % G.maos.length;
+    return true;
+  },
+  bot(G) {
+    const i = G.turn, t = i % 2, m = G.maos[i], ok = (n, novo) => m.length - n >= 2 || podeZerar(G, t, novo);
+    if (!G.comprou) { const topo = G.lixo.at(-1); return { t: topo && G.jogos[t].some(j => sequencia([...j.cartas, topo])) ? 'lixo' : 'monte' }; }
+    for (let j = 0; j < G.jogos[t].length; j++) for (let k = 0; k < m.length; k++) { const s = sequencia([...G.jogos[t][j].cartas, m[k]]); if (s && (s.limpa || !G.jogos[t][j].limpa) && ok(1, s)) return { t: 'baixar', j, ks: [k] }; }
+    for (let a = 0; a < m.length; a++) for (let b = a + 1; b < m.length; b++) for (let c = b + 1; c < m.length; c++) { const s = sequencia([m[a], m[b], m[c]]); if (s && ok(3, s)) return { t: 'baixar', ks: [a, b, c] }; }
+    const liga = c => m.filter(x => x !== c && x.n === c.n && Math.abs(ORD.indexOf(x.v) - ORD.indexOf(c.v)) <= 2).length + (c.v === '2' ? 9 : 0);
+    return { t: 'descartar', ks: [[...m.keys()].sort((a, b) => liga(m[a]) - liga(m[b]))[0]] };
+  },
+  desenha(v, mesa, send) {
+    const minha = v.turn === v.eu && !v.fim, chave = v.mao.map(c => c.v + c.n).join();
+    if (mesa.chave !== chave) { mesa.chave = chave; mesa.sel = []; }
+    const tela = () => {
+      mesa.innerHTML = `<small>Total: nós ${v.placar[0]} × ${v.placar[1]} · ${v.cartas.map((n, j) => `${v.nomes[j]} ${n}`).join(' · ')}</small><div class="jogos"></div><div class="jogos"></div><p>Lixo (${v.lixo.length}): ${v.lixo.slice(-6).map(carta).join(' ')}</p><div class="mao"></div><div class="ac"></div>`;
+      const [, deles, meus, , mao, ac] = mesa.children;
+      const bt = (r, a, liga) => cria(ac, 'button', r, '', () => send(a)).disabled = !liga;
+      [meus, deles].forEach((el, d) => v.jogos[d].forEach((j, n) => { const b = cria(el, 'button', '', canastra(j) ? 'can' : '', () => { if (!d && minha && mesa.sel.length) send({ t: 'baixar', j: n, ks: mesa.sel }); }); b.innerHTML = j.cartas.map(carta).join(''); }));
+      v.mao.map((c, k) => k).sort((a, b) => v.mao[a].n - v.mao[b].n || ORD.indexOf(v.mao[a].v) - ORD.indexOf(v.mao[b].v)).forEach(k => { const b = cria(mao, 'button', '', mesa.sel.includes(k) ? 'sel' : '', () => { mesa.sel = mesa.sel.includes(k) ? mesa.sel.filter(x => x !== k) : [...mesa.sel, k]; tela(); }); b.innerHTML = carta(v.mao[k]); });
+      bt(`Comprar (${v.monte})`, { t: 'monte' }, minha && !v.comprou); bt('Pegar lixo', { t: 'lixo' }, minha && !v.comprou && v.lixo.length);
+      bt('Baixar jogo', { t: 'baixar', ks: mesa.sel }, minha && v.comprou && mesa.sel.length > 2); bt('Descartar', { t: 'descartar', ks: mesa.sel }, minha && v.comprou && mesa.sel.length === 1);
+    };
+    tela();
+  }
+});
+</script><script>
+addEventListener('load',()=>{const s=new URLSearchParams(location.search).get('sala');if(!s)return;
+const i=['mm-code','code','cod','sala'].map(id=>document.getElementById(id)).find(e=>e&&e.tagName==='INPUT');
+const b=document.querySelector('#entrar,[data-m="join"],[data-m="entrar"],button[onclick="join()"]');
+if(i&&b){i.value=s;b.click()}});
+</script>
+</body></html>

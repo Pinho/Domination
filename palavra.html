@@ -1,0 +1,46 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Palavra Secreta</title><link rel="stylesheet" href="jogos.css"><style>.g{display:grid;gap:3px;width:min(100%,440px);margin:8px auto}.g button{min-width:0;min-height:0;padding:0;aspect-ratio:1}.g button:disabled{opacity:1}#p{grid-template-columns:repeat(4,1fr)}#p button{aspect-ratio:auto;min-height:52px;font-size:13px;background:#fff8ea}#p .c0{background:#d62839;color:#fff}#p .c1{background:#1d63c6;color:#fff}#p .c2{background:#a89f8c}#p .c3{background:#111;color:#fff}input{width:120px;margin:3px}</style></head><body><script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script><script src="sala.js"></script><script>
+const cria = (pai, tag, txt, cls, fn) => { const e = document.createElement(tag); e.textContent = txt || ''; e.className = cls || ''; if (fn) e.onclick = fn; pai.append(e); return e; };
+
+const BANCO = { animal: 'Gato Leão Pato Cobra Zebra Sapo Lobo Urso', comida: 'Pizza Arroz Bolo Queijo Pão Sopa Mel Ovo', lugar: 'Praia Escola Banco Feira Igreja Museu Porto Praça', corpo: 'Mão Olho Pé Boca Dente Braço Nariz Joelho', casa: 'Mesa Cama Porta Sofá Janela Fogão Pia Teto', natureza: 'Rio Sol Lua Pedra Flor Mar Chuva Vento', roupa: 'Meia Luva Saia Blusa Boné Cinto Bota Terno', música: 'Flauta Violão Tambor Piano Sino Harpa Gaita Banjo' };
+const TIME = ['vermelho', 'azul'], mistura = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const faltam = (G, t) => G.cartas.filter(c => c.cor === t && !c.aberta);
+const passa = G => { G.time = 1 - G.time; G.dica = null; G.turn = G.time; };
+Sala({ id: 'palavra-gp-', titulo: 'Palavra Secreta', max: 12, completa: [4,5,6,7,8,9,10,11,12], som: true, regras: 'Duas equipes. O capitão vê as cores e dá uma dica de uma palavra com um número. A equipe toca nas cartas. A carta preta perde o jogo. O computador só entende dicas de categoria (animal, comida, casa…).',
+  novo(n) { const todas = Object.entries(BANCO).flatMap(([cat, l]) => l.split(' ').map(p => ({ p, cat }))), cores = mistura([...Array(7).fill(0), ...Array(6).fill(1), ...Array(6).fill(2), 3]); return { cartas: mistura(todas).slice(0, 20).map((c, i) => ({ ...c, cor: cores[i] })), n, time: 0, turn: 0, dica: null, fim: false, msg: 'O vermelho começa.' }; },
+  ver: (G, i) => ({ cartas: G.cartas.map(c => ({ p: c.p, cor: c.aberta || i < 2 || G.fim ? c.cor : null, aberta: c.aberta })), dica: G.dica }),
+  agir(G, i, a, nomes) {
+    if (!G.dica) {
+      const d = String(a.d || '').replace(/[<>&"\s]/g, '').slice(0, 20), n = a.n | 0; if (!d || n < 1) return false;
+      G.dica = { d, n, resta: n + 1 }; G.msg = `Time ${TIME[G.time]}: “${d}”, ${n}.`;
+      const grupo = G.cartas.length && [...Array(G.n).keys()].filter(j => j >= 2 && j % 2 === G.time); G.turn = grupo[0]; return true;
+    }
+    if (a.passar) { G.msg = `${nomes[i]} encerrou.`; passa(G); return true; }
+    const c = G.cartas[a.k]; if (!c || c.aberta) return false;
+    c.aberta = true; G.msg = `${nomes[i]} abriu ${c.p}.`;
+    const venceu = c.cor === 3 ? 1 - G.time : [0, 1].find(t => !faltam(G, t).length);
+    if (venceu !== undefined) { G.fim = true; G.msg += ` Time ${TIME[venceu]} venceu!`; }
+    else if (c.cor !== G.time || --G.dica.resta < 1) passa(G);
+    return true;
+  },
+  bot(G) {
+    if (!G.dica) { const meus = faltam(G, G.time), conta = cat => meus.filter(c => c.cat === cat).length, d = meus.map(c => c.cat).sort((a, b) => conta(b) - conta(a))[0]; return { d, n: conta(d) }; }
+    const fechadas = [...G.cartas.keys()].filter(k => !G.cartas[k].aberta), da = fechadas.filter(k => G.cartas[k].cat === G.dica.d.toLowerCase());
+    if (!da.length || G.dica.resta <= 1) return G.dica.resta <= G.dica.n ? { passar: true } : { k: fechadas[Math.random() * fechadas.length | 0] };
+    return { k: da[Math.random() * da.length | 0] };
+  },
+  desenha(v, mesa, send) {
+    const minha = v.turn === v.eu && !v.fim, cap = v.eu < 2;
+    mesa.innerHTML = `<p>Você é ${cap ? 'capitão' : 'da equipe'} ${TIME[v.eu % 2]}</p><div class="g" id="p"></div><p></p>`;
+    v.cartas.forEach((c, k) => cria(mesa.children[1], 'button', c.p + (c.aberta ? ' ✓' : ''), c.cor === null ? '' : 'c' + c.cor, () => send({ k })).disabled = !minha || !v.dica || c.aberta);
+    const p = mesa.lastChild;
+    if (minha && !v.dica) { const d = cria(p, 'input'), n = cria(p, 'input'); d.placeholder = 'Dica'; n.type = 'number'; n.value = 1; cria(p, 'button', 'Dar dica', '', () => send({ d: d.value, n: n.value })); }
+    else if (minha) cria(p, 'button', 'Passar', '', () => send({ passar: true }));
+  }
+});
+</script><script>
+addEventListener('load',()=>{const s=new URLSearchParams(location.search).get('sala');if(!s)return;
+const i=['mm-code','code','cod','sala'].map(id=>document.getElementById(id)).find(e=>e&&e.tagName==='INPUT');
+const b=document.querySelector('#entrar,[data-m="join"],[data-m="entrar"],button[onclick="join()"]');
+if(i&&b){i.value=s;b.click()}});
+</script>
+</body></html>

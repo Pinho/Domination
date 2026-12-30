@@ -1,0 +1,70 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Blefe</title><link rel="stylesheet" href="jogos.css"><style>.g{display:grid;gap:3px;width:min(100%,440px);margin:8px auto}.g button{min-width:0;min-height:0;padding:0;aspect-ratio:1}.g button:disabled{opacity:1}.j{display:inline-block;background:#0006;border-radius:10px;padding:6px 10px;margin:3px}.vez{outline:3px solid #ffd166}#a button{margin:4px}</style></head><body><script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script><script src="sala.js"></script><script>
+const cria = (pai, tag, txt, cls, fn) => { const e = document.createElement(tag); e.textContent = txt || ''; e.className = cls || ''; if (fn) e.onclick = fn; pai.append(e); return e; };
+
+const PAPEL = ['Barão', 'Lâmina', 'Pirata', 'Diplomata', 'Guarda'];
+// ação: [rótulo, custo, papel exigido, papel que bloqueia, precisa de alvo]
+const ACAO = { renda: ['Renda +1', 0], ajuda: ['Ajuda +2', 0, null, 0], golpe: ['Golpe (7)', 7, null, null, 1], imposto: ['Barão: +3', 0, 0], ataque: ['Lâmina: atacar (3)', 3, 1, 4, 1], roubo: ['Pirata: roubar 2', 0, 2, 2, 1], troca: ['Diplomata: trocar', 0, 3] };
+const vivo = (G, i) => G.maos[i].length > 0;
+const prox = (G, i) => { do i = (i + 1) % G.maos.length; while (!vivo(G, i)); return i; };
+function fimVez(G) { const v = G.maos.map((m, i) => i).filter(i => vivo(G, i)); if (v.length === 1) { G.fim = true; G.vencedor = v[0]; return; } G.ator = prox(G, G.ator); G.turn = G.ator; G.fase = 'acao'; }
+function perde(G, j) { if (vivo(G, j)) G.reveladas.push(G.maos[j].splice(Math.random() * G.maos[j].length | 0, 1)[0]); }
+function troca(G, j, p) { const k = G.maos[j].indexOf(p); G.baralho.unshift(p); G.maos[j][k] = G.baralho.pop(); }
+function executa(G) {
+  const { t, alvo } = G.p, i = G.ator;
+  if (t === 'renda') G.moedas[i]++; if (t === 'ajuda') G.moedas[i] += 2; if (t === 'imposto') G.moedas[i] += 3;
+  if (t === 'golpe' || t === 'ataque') perde(G, alvo);
+  if (t === 'roubo') { const q = Math.min(2, G.moedas[alvo]); G.moedas[alvo] -= q; G.moedas[i] += q; }
+  if (t === 'troca') { G.baralho.unshift(...G.maos[i]); G.maos[i] = G.maos[i].map(() => G.baralho.pop()); }
+  fimVez(G);
+}
+// quem ainda precisa responder à ação (ou ao bloqueio)
+function proximoResponde(G) { const j = G.fila.shift(); if (j !== undefined) G.turn = j; else if (G.fase === 'bloqueio') fimVez(G); else executa(G); }
+Sala({ id: 'blefe-gp-', titulo: 'Blefe', max: 6, som: true, regras: 'Cada um tem 2 cartas secretas. Declare qualquer papel, mesmo sem tê-lo; se duvidarem, quem estiver errado perde uma carta. Guarda bloqueia a Lâmina, Barão bloqueia a Ajuda, Pirata bloqueia o roubo. Com 10 moedas, o Golpe é obrigatório.',
+  novo(n) { const baralho = PAPEL.flatMap((_, p) => [p, p, p]).sort(() => Math.random() - .5); return { maos: Array.from({ length: n }, () => [baralho.pop(), baralho.pop()]), baralho, reveladas: [], moedas: Array(n).fill(2), ator: 0, turn: 0, fase: 'acao', fim: false, msg: 'Partida iniciada.' }; },
+  ver: (G, i) => ({ mao: G.maos[i], vidas: G.maos.map(m => m.length), moedas: G.moedas, fase: G.fase, p: G.p, reveladas: G.reveladas }),
+  agir(G, i, a, nomes) {
+    if (G.fase === 'acao') {
+      const d = ACAO[a.t]; if (!d || G.moedas[i] < d[1] || (G.moedas[i] >= 10 && a.t !== 'golpe') || (d[4] && (a.alvo === i || !G.maos[a.alvo]?.length))) return false;
+      G.moedas[i] -= d[1]; G.p = { t: a.t, alvo: d[4] ? a.alvo : null }; G.msg = `${nomes[i]}: ${d[0]}${d[4] ? ' em ' + nomes[a.alvo] : ''}.`;
+      if (d[2] == null && d[3] == null) { executa(G); return true; }
+      G.fase = 'reacao'; G.fila = []; for (let j = prox(G, i); j !== i; j = prox(G, j)) G.fila.push(j); proximoResponde(G); return true;
+    }
+    const d = ACAO[G.p.t];
+    if (a.t === 'passa') { proximoResponde(G); return true; }
+    if (a.t === 'bloqueia' && G.fase === 'reacao' && d[3] != null && (!d[4] || G.p.alvo === i)) { G.fase = 'bloqueio'; G.p.bloq = i; G.fila = []; G.turn = G.ator; G.msg = `${nomes[i]} bloqueou com ${PAPEL[d[3]]}.`; return true; }
+    if (a.t !== 'duvida') return false;
+    const bloq = G.fase === 'bloqueio', dono = bloq ? G.p.bloq : G.ator, papel = bloq ? d[3] : d[2];
+    if (papel == null) return false;
+    const tinha = G.maos[dono].includes(papel);
+    perde(G, tinha ? i : dono); if (tinha) troca(G, dono, papel);
+    G.msg = `${nomes[i]} duvidou: ${nomes[dono]} ${tinha ? 'tinha' : 'não tinha'} ${PAPEL[papel]}.`;
+    // a ação só vale se o bloqueio era falso ou se o ator provou o papel
+    if (bloq ? !tinha : tinha) executa(G); else fimVez(G);
+    if (G.fim) G.msg += ` ${nomes[G.vencedor]} venceu!`;
+    return true;
+  },
+  bot(G) {
+    const i = G.turn, m = G.maos[i];
+    if (G.fase !== 'acao') { const d = ACAO[G.p.t]; if (G.fase === 'reacao' && d[3] != null && (!d[4] || G.p.alvo === i) && m.includes(d[3])) return { t: 'bloqueia' }; return { t: (G.fase === 'bloqueio' || d[2] != null) && Math.random() < .15 ? 'duvida' : 'passa' }; }
+    const alvo = G.maos.map((x, j) => j).filter(j => j !== i && vivo(G, j)).sort((a, b) => G.moedas[b] - G.moedas[a])[0];
+    if (G.moedas[i] >= 7) return { t: 'golpe', alvo };
+    if (m.includes(1) && G.moedas[i] >= 3) return { t: 'ataque', alvo };
+    if (m.includes(0) || Math.random() < .2) return { t: 'imposto' };
+    if (m.includes(2) && G.moedas[alvo]) return { t: 'roubo', alvo };
+    return { t: 'renda' };
+  },
+  desenha(v, mesa, send) {
+    mesa.innerHTML = `<div>${v.nomes.map((n, j) => `<span class="j ${j === v.turn ? 'vez' : ''}">${n}<br>🪙 ${v.moedas[j]} · ${'🂠'.repeat(v.vidas[j]) || '☠'}</span>`).join('')}</div><p>Suas cartas: <b>${v.mao.map(p => PAPEL[p]).join(' e ') || 'nenhuma'}</b></p><p>Reveladas: ${v.reveladas.map(p => PAPEL[p]).join(', ') || '—'}</p><div id="a"></div>`;
+    if (v.turn !== v.eu || v.fim) return;
+    const el = mesa.lastChild, bt = (r, a) => cria(el, 'button', r, '', () => send(a));
+    if (v.fase === 'acao') Object.entries(ACAO).forEach(([t, d]) => { if (v.moedas[v.eu] < d[1] || (v.moedas[v.eu] >= 10 && t !== 'golpe')) return; if (!d[4]) return bt(d[0], { t }); v.nomes.forEach((n, j) => { if (j !== v.eu && v.vidas[j]) bt(`${d[0]} → ${n}`, { t, alvo: j }); }); });
+    else { const d = ACAO[v.p.t]; bt('Deixar passar', { t: 'passa' }); if (v.fase === 'bloqueio' || d[2] != null) bt('Duvidar', { t: 'duvida' }); if (v.fase === 'reacao' && d[3] != null && (!d[4] || v.p.alvo === v.eu)) bt('Bloquear com ' + PAPEL[d[3]], { t: 'bloqueia' }); }
+  }
+});
+</script><script>
+addEventListener('load',()=>{const s=new URLSearchParams(location.search).get('sala');if(!s)return;
+const i=['mm-code','code','cod','sala'].map(id=>document.getElementById(id)).find(e=>e&&e.tagName==='INPUT');
+const b=document.querySelector('#entrar,[data-m="join"],[data-m="entrar"],button[onclick="join()"]');
+if(i&&b){i.value=s;b.click()}});
+</script>
+</body></html>

@@ -1,0 +1,46 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Stop</title><link rel="stylesheet" href="jogos.css"><style>.g{display:grid;gap:3px;width:min(100%,440px);margin:8px auto}.g button{min-width:0;min-height:0;padding:0;aspect-ratio:1}.g button:disabled{opacity:1}label{display:block;max-width:340px;margin:6px auto;text-align:left}label input{width:100%}table{margin:auto;font-size:13px;border-collapse:collapse}td,th{border:1px solid #fff3;padding:4px}td button{min-height:28px;padding:2px 6px;font-size:12px}.no{text-decoration:line-through;opacity:.5}</style></head><body><script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script><script src="sala.js"></script><script>
+const cria = (pai, tag, txt, cls, fn) => { const e = document.createElement(tag); e.textContent = txt || ''; e.className = cls || ''; if (fn) e.onclick = fn; pai.append(e); return e; };
+
+const CAT = ['Nome','Animal','Cidade','Fruta','Objeto','Cor'];
+const BANCO = { A: 'Ana,Arara,Aracaju,Abacaxi,Anel,Azul', B: 'Bruno,Boi,Belém,Banana,Balde,Bege', C: 'Carla,Cavalo,Curitiba,Caju,Cadeira,Cinza', M: 'Maria,Macaco,Manaus,Manga,Mesa,Marrom', P: 'Pedro,Pato,Palmas,Pera,Prato,Preto' };
+const norm = s => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const limpa = r => CAT.map((_, c) => String(r?.[c] || '').replace(/[<>&"]/g, '').slice(0, 20));
+function pontos(G, i, c) {
+  const x = norm(G.resp[i]?.[c]), votos = G.contra[i + '-' + c]?.length || 0;
+  if (!x.startsWith(G.letra.toLowerCase()) || votos * 2 > G.bots.filter((b, j) => !b && j !== i).length) return 0;
+  return G.resp.some((r, j) => j !== i && norm(r?.[c]) === x) ? 5 : 10;
+}
+function rodada(G) { const l = Object.keys(BANCO).filter(l => !G.usadas.includes(l)); G.letra = l[Math.random() * l.length | 0]; G.usadas.push(G.letra); G.fase = 'escreve'; G.resp = []; G.contra = {}; G.msg = `Rodada ${G.usadas.length} de 5: letra ${G.letra}`; }
+const junta = G => { G.bots.forEach((b, j) => { if (b && !G.resp[j]) G.resp[j] = BANCO[G.letra].split(',').map(p => Math.random() < .7 ? p : ''); }); if (G.bots.every((b, j) => G.resp[j])) { G.fase = 'voto'; G.msg = 'Confiram as respostas.'; } };
+Sala({ id: 'stop-gp-', titulo: 'Stop!', max: 12, livre: true, som: true, regras: 'Preencha com a letra sorteada e aperte STOP. Resposta única vale 10, repetida 5. Conteste o que não valer.',
+  novo(n) { const G = { total: Array(n).fill(0), usadas: [], bots: [], turn: 0, fim: false }; rodada(G); return G; },
+  ver: G => ({ fase: G.fase, letra: G.letra, n: G.usadas.length, total: G.total, resp: G.fase === 'voto' || G.fim ? G.resp : [], contra: G.contra, pts: G.fase === 'voto' ? G.total.map((_, i) => CAT.map((c, k) => pontos(G, i, k))) : [], feitos: G.total.map((_, i) => !!G.resp[i]) }),
+  agir(G, i, a) {
+    if ((a.t === 'stop' && G.fase === 'escreve') || (a.t === 'resp' && G.fase === 'coleta' && !G.resp[i])) { G.resp[i] = limpa(a.r); if (a.t === 'stop') { G.fase = 'coleta'; G.msg = 'STOP!'; } junta(G); return true; }
+    if (a.t === 'apurar' && i === 0 && G.fase === 'coleta') { G.total.forEach((_, j) => G.resp[j] = G.resp[j] || limpa()); junta(G); return true; }
+    if (a.t === 'contra' && G.fase === 'voto' && i !== a.j) { const k = a.j + '-' + a.c, v = G.contra[k] || []; G.contra[k] = v.includes(i) ? v.filter(x => x !== i) : [...v, i]; return true; }
+    if (a.t === 'proxima' && i === 0 && G.fase === 'voto') { G.total = G.total.map((t, j) => t + CAT.reduce((s, c, k) => s + pontos(G, j, k), 0)); if (G.usadas.length < 5) rodada(G); else { G.fim = true; G.msg = `Fim! Vencedor com ${Math.max(...G.total)} pontos.`; } return true; }
+    return false;
+  },
+  bot: () => ({}),
+  desenha(v, mesa, send) {
+    if (v.fase === 'escreve' || v.fase === 'coleta') {
+      if (mesa.n !== v.n) { mesa.n = v.n; mesa.fase = 'escreve'; mesa.innerHTML = CAT.map(c => `<label>${c} com ${v.letra}<input></label>`).join('') + '<p></p>'; }
+      const r = () => [...mesa.querySelectorAll('input')].map(e => e.value), p = mesa.lastChild; p.innerHTML = '';
+      if (v.fase === 'escreve') cria(p, 'button', 'STOP!', '', () => send({ t: 'stop', r: r() }));
+      else { if (!v.feitos[v.eu]) setTimeout(() => send({ t: 'resp', r: r() })); if (v.eu === 0) cria(p, 'button', 'Apurar sem esperar', '', () => send({ t: 'apurar' })); }
+      return;
+    }
+    mesa.n = 0; mesa.innerHTML = '<table></table><p></p>';
+    const tab = mesa.firstChild;
+    v.nomes.forEach((nome, i) => { const tr = cria(tab, 'tr'); cria(tr, 'th', `${nome}: ${v.total[i]}`); CAT.forEach((c, k) => { const td = cria(tr, 'td'), x = v.resp[i]?.[k] || '—'; cria(td, 'div', x, v.pts[i] && !v.pts[i][k] ? 'no' : ''); if (v.pts[i]) { cria(td, 'small', `+${v.pts[i][k]} `); if (i !== v.eu && x !== '—') cria(td, 'button', (v.contra[i + '-' + k] || []).includes(v.eu) ? 'Aceitar' : 'Contestar', '', () => send({ t: 'contra', j: i, c: k })); } }); });
+    if (v.eu === 0 && !v.fim) cria(mesa.lastChild, 'button', 'Próxima', '', () => send({ t: 'proxima' }));
+  }
+});
+</script><script>
+addEventListener('load',()=>{const s=new URLSearchParams(location.search).get('sala');if(!s)return;
+const i=['mm-code','code','cod','sala'].map(id=>document.getElementById(id)).find(e=>e&&e.tagName==='INPUT');
+const b=document.querySelector('#entrar,[data-m="join"],[data-m="entrar"],button[onclick="join()"]');
+if(i&&b){i.value=s;b.click()}});
+</script>
+</body></html>

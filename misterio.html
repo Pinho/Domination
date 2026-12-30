@@ -1,0 +1,61 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mistério na Mansão</title><link rel="stylesheet" href="jogos.css"><style>.g{display:grid;gap:3px;width:min(100%,440px);margin:8px auto}.g button{min-width:0;min-height:0;padding:0;aspect-ratio:1}.g button:disabled{opacity:1}select{margin:3px;max-width:100%}.n{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;max-width:420px;margin:8px auto;font-size:13px}.n span{background:#ffffff1c;border-radius:6px;padding:5px}.n .x{text-decoration:line-through;opacity:.4}.n .m{background:#1b8a3f}</style></head><body><script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script><script src="sala.js"></script><script>
+const cria = (pai, tag, txt, cls, fn) => { const e = document.createElement(tag); e.textContent = txt || ''; e.className = cls || ''; if (fn) e.onclick = fn; pai.append(e); return e; };
+
+const CAT = [['Dona Rosa','Coronel Dias','Profa. Lima','Chef Nando','Doutor Reis','Srta. Bia'], ['Castiçal','Corda','Faca','Chave inglesa','Veneno','Estátua'], ['Cozinha','Biblioteca','Salão','Jardim','Adega','Escritório','Sala de música','Quarto','Garagem']];
+const nome = id => CAT[id[0]][+id.slice(1)], mistura = a => a.sort(() => Math.random() - .5);
+const perto = (de, d) => CAT[2].map((_, k) => k).filter(k => Math.min(Math.abs(k - de), 9 - Math.abs(k - de)) <= d);
+function passa(G) { do G.turn = (G.turn + 1) % G.maos.length; while (G.fora[G.turn]); G.dado = 1 + Math.random() * 6 | 0; }
+Sala({ id: 'misterio-gp-', titulo: 'Mistério na Mansão', max: 6, som: true, regras: 'Descubra quem, com o quê e onde. Ande pelos cômodos, dê palpites e veja as cartas que os outros mostram. Uma acusação errada tira você da disputa.',
+  novo(n) {
+    const solucao = CAT.map((c, i) => i + '' + (Math.random() * c.length | 0));
+    const resto = mistura(CAT.flatMap((c, i) => c.map((_, k) => i + '' + k)).filter(x => !solucao.includes(x)));
+    const maos = Array.from({ length: n }, (_, j) => resto.filter((_, k) => k % n === j));
+    return { solucao, maos, viu: maos.map(m => [...m]), aviso: Array(n).fill(''), certo: maos.map(() => []), pos: Array(n).fill(2), fora: [], dado: 1 + Math.random() * 6 | 0, turn: 0, fim: false, msg: 'O crime aconteceu. Investiguem!' };
+  },
+  ver: (G, i) => ({ mao: G.maos[i], viu: G.viu[i], aviso: G.aviso[i], pos: G.pos, dado: G.dado, fora: G.fora[i], solucao: G.fim ? G.solucao : null }),
+  agir(G, i, a, nomes) {
+    const palpite = ['0' + a.s, '1' + a.a, '2' + a.c];
+    if (palpite.some(x => nome(x) === undefined)) return false;
+    const texto = palpite.map(nome).join(', ');
+    if (a.t === 'acusa') {
+      if (palpite.every((x, k) => x === G.solucao[k])) { G.fim = true; G.msg = `${nomes[i]} desvendou o crime: ${texto}!`; return true; }
+      G.fora[i] = true; G.msg = `${nomes[i]} acusou errado.`;
+      if (G.maos.every((_, j) => G.fora[j])) { G.fim = true; G.msg = `Ninguém acertou. Era ${G.solucao.map(nome).join(', ')}.`; } else passa(G);
+      return true;
+    }
+    if (a.t !== 'palpite' || !perto(G.pos[i], G.dado).includes(+a.c)) return false;
+    G.pos[i] = +a.c; G.msg = `${nomes[i]} palpitou: ${texto}.`; G.aviso[i] = 'Ninguém tinha essas cartas.';
+    let mostrou = false;
+    for (let n = 1; n < G.maos.length && !mostrou; n++) {
+      const j = (i + n) % G.maos.length, tem = palpite.filter(x => G.maos[j].includes(x));
+      if (tem.length) { const c = tem.find(x => G.viu[i].includes(x)) && Math.random() < .5 ? tem[0] : mistura(tem)[0]; if (!G.viu[i].includes(c)) G.viu[i].push(c); G.aviso[i] = `${nomes[j]} mostrou: ${nome(c)}`; G.msg += ` ${nomes[j]} mostrou uma carta.`; mostrou = true; }
+    }
+    if (!mostrou) palpite.forEach((x, k) => { if (!G.maos[i].includes(x)) G.certo[i][k] = x; });
+    passa(G); return true;
+  },
+  bot(G) {
+    const i = G.turn, op = CAT.map((c, k) => G.certo[i][k] ? [G.certo[i][k]] : c.map((_, n) => k + '' + n).filter(x => !G.viu[i].includes(x)));
+    const um = l => +l[Math.random() * l.length | 0].slice(1);
+    if (op.every(l => l.length === 1)) return { t: 'acusa', s: um(op[0]), a: um(op[1]), c: um(op[2]) };
+    const alc = perto(G.pos[i], G.dado), bons = op[2].map(x => +x.slice(1)).filter(c => alc.includes(c));
+    const l = bons.length ? bons : alc;
+    return { t: 'palpite', s: um(op[0]), a: um(op[1]), c: l[Math.random() * l.length | 0] };
+  },
+  desenha(v, mesa, send) {
+    const minha = v.turn === v.eu && !v.fim && !v.fora;
+    mesa.innerHTML = `<p>Você está em <b>${CAT[2][v.pos[v.eu]]}</b> · Dado: <b>${v.dado}</b></p><p><b>${v.aviso}</b></p><div></div><small>Caderno: verde é carta sua, riscado já foi visto.</small>${CAT.map((c, k) => `<div class="n">${c.map((x, n) => `<span class="${v.mao.includes(k + '' + n) ? 'm' : v.viu.includes(k + '' + n) ? 'x' : ''}">${x}</span>`).join('')}</div>`).join('')}${v.solucao ? `<p>Solução: ${v.solucao.map(nome).join(', ')}</p>` : ''}`;
+    if (!minha) return;
+    const el = mesa.children[2], escolha = (k, lista) => { const s = cria(el, 'select'); lista.forEach(n => { const o = cria(s, 'option', CAT[k][n]); o.value = n; }); return s; };
+    const s = escolha(0, [0,1,2,3,4,5]), a = escolha(1, [0,1,2,3,4,5]), c = escolha(2, perto(v.pos[v.eu], v.dado));
+    cria(el, 'button', 'Palpitar', '', () => send({ t: 'palpite', s: +s.value, a: +a.value, c: +c.value }));
+    el.append(' ');
+    const b = cria(el, 'button', 'Acusar', '', () => { if (b.textContent === 'Acusar') b.textContent = 'Confirmar acusação?'; else send({ t: 'acusa', s: +s.value, a: +a.value, c: +c.value }); });
+  }
+});
+</script><script>
+addEventListener('load',()=>{const s=new URLSearchParams(location.search).get('sala');if(!s)return;
+const i=['mm-code','code','cod','sala'].map(id=>document.getElementById(id)).find(e=>e&&e.tagName==='INPUT');
+const b=document.querySelector('#entrar,[data-m="join"],[data-m="entrar"],button[onclick="join()"]');
+if(i&&b){i.value=s;b.click()}});
+</script>
+</body></html>

@@ -108,6 +108,38 @@ body,body:has(#game:not([hidden])){background:repeating-conic-gradient(from 8deg
 #pick button{box-shadow:none}
 #pick button::first-line{font-size:18px}
 #me{align-self:flex-start;margin-left:8px}
+/* mesa cheia: adversários em fichas no topo */
+.many #seats{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px;position:relative;z-index:2}
+.many .opp{position:static;transform:none}.many .fan{display:none}
+.many .opp .seat,.many .opp .seat.on{grid-template-columns:1fr auto;width:100%;padding:4px;gap:2px;background:#0007;border-radius:10px;align-items:center;justify-items:center}
+.many .opp .seat.on{background:#ff9f1c;box-shadow:0 0 14px #ffd166}
+.many .opp .tag{min-width:0;width:100%;padding:0;text-align:center;background:none;border:0;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.many .opp .pic{width:34px;height:34px;font-size:22px}
+@media (min-width:601px){.many #center{top:62%}.many #info2{top:80%}}
+@media (max-width:600px){
+body:has(#game:not([hidden])){height:100dvh;min-height:0;padding:4px 4px env(safe-area-inset-bottom,0px);overflow:hidden}
+#game{width:100%;min-height:0;gap:4px}
+#game .bar button{min-height:32px;padding:4px 10px}
+#table{min-height:0;display:flex;flex-direction:column}
+#table::before,#ring{opacity:.35}
+.opp .tag{min-width:64px;font-size:12px}.opp .pic{width:40px;height:40px;font-size:26px}
+.opp .fan i{width:16px;height:24px;margin-left:-11px;-webkit-box-reflect:unset}.fan{margin:0}
+#game:not(.many) .opp{margin-top:8px}
+#center{top:58%;gap:14px}
+#center .card,#center .back{width:76px;height:110px}
+#info2{top:auto;bottom:0;width:100%;font-size:13px}
+.many #table{justify-content:flex-start}.many #center{position:relative;left:auto;top:auto;transform:none;margin:auto}
+.many #info2{position:static;transform:none}.many #ring,.many #table::before{display:none}
+#game>.row{gap:10px;flex-wrap:nowrap}
+#pass,#call{flex:1;min-height:50px;max-width:180px}
+#me{display:none}
+#hand{width:100%;min-height:148px;padding:22px 16px 10px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+#hand .card{width:78px;height:114px;margin-left:-22px;touch-action:pan-x}
+#hand .card:first-child{margin-left:0}
+#hand .card{transform:none}#hand .card:not(:disabled){transform:translateY(-12px)}
+.many #suit::after{content:' · Sentido ↻'}.many #ring.rev~#info2 #suit::after{content:' · Sentido ↺'}
+#pick{width:260px;height:260px}
+}
 </style>
 </head>
 <body>
@@ -178,7 +210,7 @@ const next = (n = 1) => ((G.turn + G.dir * n) % players.length + players.length)
 
 function start() {
   if (players.length < 2) return $('info').textContent += ' Espere pelo menos um amigo.';
-  G = { deck: deck(), pile: [], turn: 0, dir: 1, drawn: false, plays: 0, winner: null, msg: 'Partida iniciada' };
+  G = { deck: players.length > 6 ? deck().concat(deck()) : deck(), pile: [], turn: 0, dir: 1, drawn: false, plays: 0, winner: null, msg: 'Partida iniciada' };
   players.forEach(p => { p.hand = []; give(p, 7); });
   let i = G.deck.findIndex(k => k.c < 4 && k.v >= '0' && k.v <= '9' && k.v.length === 1);
   G.pile = G.deck.splice(i, 1);
@@ -244,8 +276,9 @@ function render(v) {
   V = v; screen('game');
   const mine = v.turn === v.me && v.winner === null;
   // lugares em volta da mesa, a partir de quem está à sua esquerda
-  const N = v.seats.length, spots = { 2: [[50,14]], 3: [[17,28],[83,28]], 4: [[13,48],[50,12],[87,48]] }[N];
-  const faces = ['🦊','🐸','🦉','🐙'];
+  const N = v.seats.length, spots = { 2: [[50,14]], 3: [[17,28],[83,28]], 4: [[13,48],[50,12],[87,48]] }[N] || Array(N - 1).fill([0, 0]);
+  $('game').classList.toggle('many', N > 4);
+  const faces = ['🦊','🐸','🦉','🐙','🐼','🦁','🐯','🐨','🐵','🐷','🦄','🐧'];
   $('seats').innerHTML = spots.map(([x, y], k) => {
     const i = (v.me + k + 1) % N, o = v.seats[i];
     return `<div class="opp" style="left:${x}%;top:${y}%"><div class="seat ${i === v.turn ? 'on' : ''}">${tag(o.name, faces[i], o.n)}</div><div class="fan">${'<i></i>'.repeat(Math.min(o.n, 10))}</div></div>`;
@@ -299,7 +332,7 @@ function create() {
   peer.on('connection', conn => {
     conn.on('data', m => {
       if (m.join !== undefined) {
-        if (G || players.length >= 4) return conn.close();
+        if (G || players.length >= 12) return conn.close();
         players.push({ name: clean(m.join) || 'Amigo', conn });
         return list();
       }
