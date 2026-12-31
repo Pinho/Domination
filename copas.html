@@ -11,9 +11,21 @@ function legais(G, i) {
   return G.vazas === 0 && limpas.length ? limpas : s;
 }
 Sala({ id: 'copas-gp-', titulo: 'Copas', completa: [4], som: true, regras: 'Fuja dos pontos: cada copas vale 1 e a dama de espadas 13. Quem pegar todos dá 26 aos rivais. A partida acaba nos 100.',
-  novo(n, placar) { if (placar.some(p => p >= 100)) placar.fill(0); const b = Baralho(ORD), maos = [0,1,2,3].map(i => b.slice(i * 13, i * 13 + 13).sort((x, y) => x.n - y.n || forca(x) - forca(y))); return { maos, mesa: [], vazas: 0, quebrou: false, pts: [0,0,0,0], placar, turn: maos.findIndex(m => m.some(c => c.n === 3 && c.v === '2')), fim: false, msg: 'Quem tem o 2 de paus começa.' }; },
-  ver: (G, i) => ({ mao: G.maos[i], mesa: G.mesa, cartas: G.maos.map(m => m.length), pode: legais(G, i), info: `Nesta mão: ${G.pts[i]} · Total: ${G.placar.join(' / ')}` }),
-  agir(G, i, { k }, nomes) {
+  novo(n, placar) { if (placar.some(p => p >= 100)) placar.fill(0); const b = Baralho(ORD), maos = [0,1,2,3].map(i => b.slice(i * 13, i * 13 + 13).sort((x, y) => x.n - y.n || forca(x) - forca(y))); placar.rodada = (placar.rodada || 0) + 1; const dir = [1, 3, 2, 0][(placar.rodada - 1) % 4]; return { dir, escolhas: [], maos, mesa: [], vazas: 0, quebrou: false, pts: [0,0,0,0], placar, turn: dir ? 0 : maos.findIndex(m => m.some(c => c.n === 3 && c.v === '2')), fim: false, msg: dir ? `Passe 3 cartas ${['', 'à esquerda', 'para a frente', 'à direita'][dir]}.` : 'Sem passar. Quem tem o 2 de paus começa.' }; },
+  ver: (G, i) => ({ mao: G.maos[i], mesa: G.mesa, cartas: G.maos.map(m => m.length), passando: G.dir > 0 && G.escolhas.length < 4, pode: G.dir && G.escolhas.length < 4 ? [] : legais(G, i), info: `Nesta mão: ${G.pts[i]} · Total: ${G.placar.join(' / ')}` }),
+  agir(G, i, { k, ks }, nomes) {
+    if (G.dir && G.escolhas.length < 4) {
+      const u = [...new Set(ks || [])].filter(x => G.maos[i][x]); if (u.length !== 3) return false;
+      G.escolhas[i] = u; G.turn = (i + 1) % 4; G.msg = `${nomes[i]} separou as cartas.`;
+      if (G.escolhas.length === 4) {
+        const vao = G.maos.map((m, j) => m.filter((c, x) => G.escolhas[j].includes(x)));
+        G.maos = G.maos.map((m, j) => m.filter((c, x) => !G.escolhas[j].includes(x)));
+        vao.forEach((c, j) => G.maos[(j + G.dir) % 4].push(...c));
+        G.maos.forEach(m => m.sort((x, y) => x.n - y.n || forca(x) - forca(y)));
+        G.turn = G.maos.findIndex(m => m.some(c => c.n === 3 && c.v === '2')); G.msg = 'Cartas trocadas. O 2 de paus começa.';
+      }
+      return true;
+    }
     if (!legais(G, i).includes(k)) return false;
     if (G.mesa.length === 4) G.mesa = [];
     const [c] = G.maos[i].splice(k, 1); G.mesa.push({ j: i, c }); G.msg = `${nomes[i]} jogou.`; if (c.n === 2) G.quebrou = true;
@@ -27,13 +39,20 @@ Sala({ id: 'copas-gp-', titulo: 'Copas', completa: [4], som: true, regras: 'Fuja
     return true;
   },
   bot(G) {
+    if (G.dir && G.escolhas.length < 4) return { ks: [...G.maos[G.turn].keys()].sort((a, b) => forca(G.maos[G.turn][b]) - forca(G.maos[G.turn][a])).slice(0, 3) };
     const i = G.turn, mao = G.maos[i], m = G.mesa.length === 4 ? [] : G.mesa, op = legais(G, i).sort((a, b) => forca(mao[a]) - forca(mao[b]));
     if (!m.length) return { k: op[0] };
     if (mao[op[0]].n !== m[0].c.n) return { k: op.find(k => vale(mao[k]) === 13) ?? [...op].reverse().find(k => mao[k].n === 2) ?? op.at(-1) };
     const teto = Math.max(...m.filter(x => x.c.n === m[0].c.n).map(x => forca(x.c)));
     return { k: [...op].reverse().find(k => forca(mao[k]) < teto) ?? op[0] };
   },
-  desenha: Vazas
+  desenha(v, el, send) {
+    Vazas(v, el, send);
+    if (!v.passando || v.turn !== v.eu) return;
+    const sel = [], acoes = el.lastChild, ok = cria(acoes, 'button', 'Passar 3 cartas', '', () => send({ ks: sel }));
+    ok.disabled = true;
+    [...el.children[2].children].forEach((b, k) => { b.disabled = false; b.style.translate = 'none'; b.onclick = () => { const p = sel.indexOf(k); if (p >= 0) sel.splice(p, 1); else if (sel.length < 3) sel.push(k); b.style.translate = sel.includes(k) ? '0 -12px' : 'none'; ok.disabled = sel.length !== 3; }; });
+  }
 });
 </script><script>
 addEventListener('load',()=>{const s=new URLSearchParams(location.search).get('sala');if(!s)return;

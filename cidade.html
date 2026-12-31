@@ -1,0 +1,59 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cidade Dorme</title><link rel="stylesheet" href="jogos.css"><style>.g{display:grid;gap:3px;width:min(100%,440px);margin:8px auto}.g button{min-width:0;min-height:0;padding:0;aspect-ratio:1}.g button:disabled{opacity:1}.g{grid-template-columns:repeat(3,1fr)}.g button{aspect-ratio:auto;min-height:56px;opacity:1}.g .morto{opacity:.35;text-decoration:line-through}.g .meu{outline:3px solid #ffd166}</style></head><body><script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script><script src="sala.js"></script><script>
+const cria = (pai, tag, txt, cls, fn) => { const e = document.createElement(tag); e.textContent = txt || ''; e.className = cls || ''; if (fn) e.onclick = fn; pai.append(e); return e; };
+
+const PAPEL = { a: '🔪 Assassino', j: '😇 Anjo', d: '🔍 Detetive', c: '🏘️ Cidadão' };
+const vivos = G => G.papel.map((p, i) => i).filter(i => !G.morto[i]);
+const sorte = l => l[Math.random() * l.length | 0];
+function escolha(G, i) {   // decisão do computador
+  const outros = vivos(G).filter(j => j !== i);
+  if (G.fase === 'dia') { if (G.papel[i] === 'a') return sorte(outros.filter(j => G.papel[j] !== 'a')); return G.sabe[i].find(j => outros.includes(j) && G.papel[j] === 'a') ?? sorte(outros); }
+  if (G.papel[i] === 'a') return sorte(outros.filter(j => G.papel[j] !== 'a'));
+  return G.papel[i] === 'j' ? sorte(vivos(G)) : sorte(outros);
+}
+const mais = votos => { const n = {}; votos.forEach(v => n[v] = (n[v] || 0) + 1); const o = Object.entries(n).sort((a, b) => b[1] - a[1]); return !o.length || (o[1] && o[1][1] === o[0][1]) ? -1 : +o[0][0]; };
+function resolve(G, nomes) {
+  const v = vivos(G);
+  if (G.fase === 'noite') {
+    const alvos = v.filter(i => G.papel[i] === 'a').map(i => G.voto[i]).filter(x => x >= 0), alvo = alvos.length ? sorte(alvos) : -1;
+    const salvo = v.some(i => G.papel[i] === 'j' && G.voto[i] === alvo);
+    v.filter(i => G.papel[i] === 'd').forEach(i => { if (G.voto[i] >= 0) G.sabe[i].push(G.voto[i]); });
+    if (alvo >= 0 && !salvo) G.morto[alvo] = true;
+    G.msg = alvo >= 0 && !salvo ? `A cidade acordou: ${nomes[alvo]} morreu.` : 'A cidade acordou e ninguém morreu.'; G.fase = 'dia';
+  } else {
+    const fora = mais(v.map(i => G.voto[i]).filter(x => x >= 0));
+    if (fora >= 0) G.morto[fora] = true;
+    G.msg = fora < 0 ? 'Empate: ninguém saiu. A cidade dorme.' : `${nomes[fora]} foi expulso e era ${PAPEL[G.papel[fora]]}. A cidade dorme.`; G.fase = 'noite';
+  }
+  G.voto = [];
+  const a = vivos(G).filter(i => G.papel[i] === 'a').length;
+  if (!a) { G.fim = true; G.msg += ' A cidade venceu!'; }
+  else if (a * 2 >= vivos(G).length) { G.fim = true; G.msg += ' Os assassinos venceram!'; }
+}
+Sala({ id: 'cidade-gp-', titulo: 'Cidade Dorme', max: 12, livre: true, completa: [5,6,7,8,9,10,11,12], som: true, regras: 'De noite, o assassino escolhe a vítima, o anjo protege alguém e o detetive investiga. De dia, todos discutem e votam. Conversem por voz ou pessoalmente.',
+  novo(n) { const papel = ['a', 'j', 'd', ...(n >= 8 ? ['a'] : [])]; while (papel.length < n) papel.push('c'); papel.sort(() => Math.random() - .5); return { papel, morto: Array(n).fill(false), sabe: papel.map(() => []), voto: [], bots: [], fase: 'noite', turn: 0, fim: false, msg: 'A cidade dorme.' }; },
+  ver(G, i) { const eu = G.papel[i]; return { fase: G.fase, eu_papel: eu, morto: G.morto, votou: G.voto[i] !== undefined, faltam: vivos(G).filter(j => G.voto[j] === undefined).length, papeis: G.papel.map((p, j) => G.fim || G.morto[j] || j === i || (eu === 'a' && p === 'a') || G.sabe[i].includes(j) ? p : null), votos: G.fase === 'dia' ? G.voto : [] }; },
+  agir(G, i, a, nomes) {
+    const força = a.t === 'forca' && i === 0;
+    if (!força) { if (G.morto[i] || G.voto[i] !== undefined || (a.j !== -1 && (!(a.j >= 0 && a.j < G.papel.length) || G.morto[a.j]))) return false; G.voto[i] = a.j; }
+    vivos(G).forEach(j => { if (G.voto[j] === undefined && (G.bots[j] || força)) G.voto[j] = G.bots[j] ? escolha(G, j) : -1; });
+    if (vivos(G).every(j => G.voto[j] !== undefined)) resolve(G, nomes);
+    return true;
+  },
+  bot: () => ({}),
+  desenha(v, mesa, send) {
+    const vivo = !v.morto[v.eu], noite = v.fase === 'noite', age = vivo && !v.votou && !v.fim;
+    const pede = !noite ? 'Vote em quem expulsar' : { a: 'Escolha a vítima', j: 'Escolha quem proteger', d: 'Escolha quem investigar', c: 'Você é cidadão: durma' }[v.eu_papel];
+    mesa.innerHTML = `<p>Você é <b>${PAPEL[v.eu_papel]}</b></p><p>${v.fim ? 'Fim de jogo' : !vivo ? 'Você morreu. Assista em silêncio.' : v.votou ? `Aguardando ${v.faltam}...` : `${noite ? '🌙' : '☀️'} ${pede}`}</p><div class="g"></div><p></p>`;
+    v.nomes.forEach((n, j) => { const votos = v.votos.filter(x => x === j).length; cria(mesa.children[2], 'button', `${n}${v.papeis[j] ? ' ' + PAPEL[v.papeis[j]].split(' ')[0] : ''}${votos ? ' · ' + votos : ''}`, (v.morto[j] ? 'morto' : '') + (j === v.eu ? ' meu' : ''), () => send({ j })).disabled = !age || v.morto[j] || (noite && v.eu_papel === 'c') || (j === v.eu && v.eu_papel !== 'j'); });
+    const p = mesa.lastChild;
+    if (age) cria(p, 'button', noite && v.eu_papel === 'c' ? 'Dormir' : 'Pular', '', () => send({ j: -1 }));
+    if (v.eu === 0 && !v.fim && (!vivo || v.votou)) cria(p, 'button', 'Continuar sem esperar', '', () => send({ t: 'forca' }));
+  }
+});
+</script><script>
+addEventListener('load',()=>{const s=new URLSearchParams(location.search).get('sala');if(!s)return;
+const i=['mm-code','code','cod','sala'].map(id=>document.getElementById(id)).find(e=>e&&e.tagName==='INPUT');
+const b=document.querySelector('#entrar,[data-m="join"],[data-m="entrar"],button[onclick="join()"]');
+if(i&&b){i.value=s;b.click()}});
+</script>
+</body></html>

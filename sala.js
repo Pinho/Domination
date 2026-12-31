@@ -155,7 +155,10 @@ function Tabuleiro8(mesa, v, pinta, send) {
       const b = document.createElement('button'), lance = v.lances.find(l => l.de === sel && l.para === k);
       b.className = ((k % 8 + (k / 8 | 0)) % 2 ? 'e ' : '') + (k === sel ? 's ' : '') + (lance ? 'd' : '');
       pinta(b, v.t[k]);
-      b.onclick = () => { if (!minha) return; if (lance) send(lance); else if (v.lances.some(l => l.de === k)) desenha(k); };
+      b.onclick = () => { if (!minha) return; if (lance && lance.promotion) {
+          const caixa = document.createElement('p'); mesa.append(caixa);
+          v.lances.filter(l => l.de === sel && l.para === k).forEach(l => { const x = document.createElement('button'); x.textContent = { q: 'Dama', r: 'Torre', b: 'Bispo', n: 'Cavalo' }[l.promotion]; x.onclick = () => send(l); caixa.append(x, ' '); });
+        } else if (lance) send(lance); else if (v.lances.some(l => l.de === k)) desenha(k); };
       mesa.firstChild.append(b);
     });
   };
@@ -168,6 +171,7 @@ const TEMAS = {
   gamao: ['#9c5b2c', '#2a1608', '🎲 🏁 🎲'], minado: ['#5a6b82', '#151c28', '🚩 💣 🚩'], truco: ['#1f8a5f', '#07281c', '♣️ ♥️ ♠️'],
   sueca: ['#2a66a0', '#0a1d33', '♦️ 👑 ♣️'], copas: ['#a3264d', '#2b0713', '♠️ ❤️ ♥️'], stop: ['#d9771a', '#331a03', '✏️ ⏱️ 📝'],
   palavra: ['#4a42c4', '#12103a', '🔴 🕵️ 🔵'], blefe: ['#6e3266', '#1c0a1a', '🎭 🪙 🗡️'], buraco: ['#14785a', '#052a1f', '🃏 ♥️ 🂡'],
+  cidade: ['#2b3a7a', '#070a1c', '🌙 🔪 😇'],
   misterio: ['#4d4640', '#14110f', '🔍 🗝️ 🕯️']
 };
 // animações: compara a mesa com o desenho anterior e anima só o que mudou

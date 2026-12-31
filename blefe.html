@@ -6,13 +6,18 @@ const PAPEL = ['Barão', 'Lâmina', 'Pirata', 'Diplomata', 'Guarda'];
 const ACAO = { renda: ['Renda +1', 0], ajuda: ['Ajuda +2', 0, null, 0], golpe: ['Golpe (7)', 7, null, null, 1], imposto: ['Barão: +3', 0, 0], ataque: ['Lâmina: atacar (3)', 3, 1, 4, 1], roubo: ['Pirata: roubar 2', 0, 2, 2, 1], troca: ['Diplomata: trocar', 0, 3] };
 const vivo = (G, i) => G.maos[i].length > 0;
 const prox = (G, i) => { do i = (i + 1) % G.maos.length; while (!vivo(G, i)); return i; };
-function fimVez(G) { const v = G.maos.map((m, i) => i).filter(i => vivo(G, i)); if (v.length === 1) { G.fim = true; G.vencedor = v[0]; return; } G.ator = prox(G, G.ator); G.turn = G.ator; G.fase = 'acao'; }
-function perde(G, j) { if (vivo(G, j)) G.reveladas.push(G.maos[j].splice(Math.random() * G.maos[j].length | 0, 1)[0]); }
+function fimVez(G) { const v = G.maos.map((m, i) => i).filter(i => vivo(G, i)); if (v.length === 1) { G.fim = true; G.msg += ` ${G.nomes[v[0]]} venceu!`; return; } G.ator = prox(G, G.ator); G.turn = G.ator; G.fase = 'acao'; }
+const continua = (G, depois) => depois === 'executa' ? executa(G) : fimVez(G);
+function perde(G, j, depois) {
+  if (G.maos[j].length > 1) { G.fase = 'perder'; G.turn = j; G.depois = depois; return; }   // o jogador escolhe
+  if (vivo(G, j)) G.reveladas.push(G.maos[j].pop());
+  continua(G, depois);
+}
 function troca(G, j, p) { const k = G.maos[j].indexOf(p); G.baralho.unshift(p); G.maos[j][k] = G.baralho.pop(); }
 function executa(G) {
   const { t, alvo } = G.p, i = G.ator;
   if (t === 'renda') G.moedas[i]++; if (t === 'ajuda') G.moedas[i] += 2; if (t === 'imposto') G.moedas[i] += 3;
-  if (t === 'golpe' || t === 'ataque') perde(G, alvo);
+  if (t === 'golpe' || t === 'ataque') return perde(G, alvo, 'fimVez');
   if (t === 'roubo') { const q = Math.min(2, G.moedas[alvo]); G.moedas[alvo] -= q; G.moedas[i] += q; }
   if (t === 'troca') { G.baralho.unshift(...G.maos[i]); G.maos[i] = G.maos[i].map(() => G.baralho.pop()); }
   fimVez(G);
@@ -23,6 +28,11 @@ Sala({ id: 'blefe-gp-', titulo: 'Blefe', max: 6, som: true, regras: 'Cada um tem
   novo(n) { const baralho = PAPEL.flatMap((_, p) => [p, p, p]).sort(() => Math.random() - .5); return { maos: Array.from({ length: n }, () => [baralho.pop(), baralho.pop()]), baralho, reveladas: [], moedas: Array(n).fill(2), ator: 0, turn: 0, fase: 'acao', fim: false, msg: 'Partida iniciada.' }; },
   ver: (G, i) => ({ mao: G.maos[i], vidas: G.maos.map(m => m.length), moedas: G.moedas, fase: G.fase, p: G.p, reveladas: G.reveladas }),
   agir(G, i, a, nomes) {
+    G.nomes = nomes;
+    if (G.fase === 'perder') {
+      if (a.t !== 'perde' || G.maos[i][a.k] === undefined) return false;
+      const [c] = G.maos[i].splice(a.k, 1); G.reveladas.push(c); G.msg = `${nomes[i]} perdeu ${PAPEL[c]}.`; continua(G, G.depois); return true;
+    }
     if (G.fase === 'acao') {
       const d = ACAO[a.t]; if (!d || G.moedas[i] < d[1] || (G.moedas[i] >= 10 && a.t !== 'golpe') || (d[4] && (a.alvo === i || !G.maos[a.alvo]?.length))) return false;
       G.moedas[i] -= d[1]; G.p = { t: a.t, alvo: d[4] ? a.alvo : null }; G.msg = `${nomes[i]}: ${d[0]}${d[4] ? ' em ' + nomes[a.alvo] : ''}.`;
@@ -36,15 +46,15 @@ Sala({ id: 'blefe-gp-', titulo: 'Blefe', max: 6, som: true, regras: 'Cada um tem
     const bloq = G.fase === 'bloqueio', dono = bloq ? G.p.bloq : G.ator, papel = bloq ? d[3] : d[2];
     if (papel == null) return false;
     const tinha = G.maos[dono].includes(papel);
-    perde(G, tinha ? i : dono); if (tinha) troca(G, dono, papel);
+    if (tinha) troca(G, dono, papel);
     G.msg = `${nomes[i]} duvidou: ${nomes[dono]} ${tinha ? 'tinha' : 'não tinha'} ${PAPEL[papel]}.`;
     // a ação só vale se o bloqueio era falso ou se o ator provou o papel
-    if (bloq ? !tinha : tinha) executa(G); else fimVez(G);
-    if (G.fim) G.msg += ` ${nomes[G.vencedor]} venceu!`;
+    perde(G, tinha ? i : dono, (bloq ? !tinha : tinha) ? 'executa' : 'fimVez');
     return true;
   },
   bot(G) {
     const i = G.turn, m = G.maos[i];
+    if (G.fase === 'perder') return { t: 'perde', k: m[0] === 4 || m[0] === 1 ? 1 : 0 };
     if (G.fase !== 'acao') { const d = ACAO[G.p.t]; if (G.fase === 'reacao' && d[3] != null && (!d[4] || G.p.alvo === i) && m.includes(d[3])) return { t: 'bloqueia' }; return { t: (G.fase === 'bloqueio' || d[2] != null) && Math.random() < .15 ? 'duvida' : 'passa' }; }
     const alvo = G.maos.map((x, j) => j).filter(j => j !== i && vivo(G, j)).sort((a, b) => G.moedas[b] - G.moedas[a])[0];
     if (G.moedas[i] >= 7) return { t: 'golpe', alvo };
@@ -57,6 +67,7 @@ Sala({ id: 'blefe-gp-', titulo: 'Blefe', max: 6, som: true, regras: 'Cada um tem
     mesa.innerHTML = `<div>${v.nomes.map((n, j) => `<span class="j ${j === v.turn ? 'vez' : ''}">${n}<br>🪙 ${v.moedas[j]} · ${'🂠'.repeat(v.vidas[j]) || '☠'}</span>`).join('')}</div><p>Suas cartas: <b>${v.mao.map(p => PAPEL[p]).join(' e ') || 'nenhuma'}</b></p><p>Reveladas: ${v.reveladas.map(p => PAPEL[p]).join(', ') || '—'}</p><div id="a"></div>`;
     if (v.turn !== v.eu || v.fim) return;
     const el = mesa.lastChild, bt = (r, a) => cria(el, 'button', r, '', () => send(a));
+    if (v.fase === 'perder') return v.mao.forEach((p, k) => bt('Perder ' + PAPEL[p], { t: 'perde', k }));
     if (v.fase === 'acao') Object.entries(ACAO).forEach(([t, d]) => { if (v.moedas[v.eu] < d[1] || (v.moedas[v.eu] >= 10 && t !== 'golpe')) return; if (!d[4]) return bt(d[0], { t }); v.nomes.forEach((n, j) => { if (j !== v.eu && v.vidas[j]) bt(`${d[0]} → ${n}`, { t, alvo: j }); }); });
     else { const d = ACAO[v.p.t]; bt('Deixar passar', { t: 'passa' }); if (v.fase === 'bloqueio' || d[2] != null) bt('Duvidar', { t: 'duvida' }); if (v.fase === 'reacao' && d[3] != null && (!d[4] || v.p.alvo === v.eu)) bt('Bloquear com ' + PAPEL[d[3]], { t: 'bloqueia' }); }
   }

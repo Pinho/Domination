@@ -1,15 +1,26 @@
 <!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Batalha Naval</title><link rel="stylesheet" href="jogos.css"><style>.g{display:grid;gap:3px;width:min(100%,440px);margin:8px auto}.g button{min-width:0;min-height:0;padding:0;aspect-ratio:1}.g button:disabled{opacity:1}.g{grid-template-columns:repeat(10,1fr)}.g button{background:#1d6fa5;border-radius:3px;font-size:14px;color:#fff}.g .n{background:#8d99ae}.g .x{background:#ef4444}.g .a{background:#0b2a45}.meu{width:min(60%,240px)}.meu button{font-size:9px}</style></head><body><script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script><script src="sala.js"></script><script>
 const cria = (pai, tag, txt, cls, fn) => { const e = document.createElement(tag); e.textContent = txt || ''; e.className = cls || ''; if (fn) e.onclick = fn; pai.append(e); return e; };
 
-function frota() {
+const TAM = [5,4,3,3,2];
+const casas = (p, n) => (p.h ? p.x + n : p.y + n) > 10 ? null : Array.from({ length: n }, (_, k) => (p.y + (p.h ? 0 : k)) * 10 + p.x + (p.h ? k : 0));
+function monta(navios) {   // devolve o mar, ou null se algum navio não couber
   const t = Array(100).fill(0);
-  [5,4,3,3,2].forEach(n => { for (;;) { const h = Math.random() < .5, x = Math.random() * (h ? 11 - n : 10) | 0, y = Math.random() * (h ? 10 : 11 - n) | 0, c = Array.from({ length: n }, (_, k) => (y + (h ? 0 : k)) * 10 + x + (h ? k : 0)); if (c.every(k => !t[k])) { c.forEach(k => t[k] = 1); break; } } });
+  for (const [i, p] of navios.entries()) { const c = casas(p, TAM[i]); if (!c || c.some(k => t[k] !== 0)) return null; c.forEach(k => t[k] = 1); }
   return t;
 }
-Sala({ id: 'naval-gp-', titulo: 'Batalha Naval', max: 2, som: true, regras: 'Os navios são posicionados por sorteio. Atire no mar inimigo e afunde toda a frota (17 casas).',
-  novo: () => ({ f: [frota(), frota()], tiros: [Array(100).fill(0), Array(100).fill(0)], turn: 0, fim: false, msg: 'Frotas posicionadas.' }),
-  ver: (G, i) => ({ navios: G.f[i], sofridos: G.tiros[1 - i], meus: G.tiros[i] }),
+function sorteio() {
+  const l = [];
+  while (l.length < 5) { l.push({ x: Math.random() * 10 | 0, y: Math.random() * 10 | 0, h: Math.random() < .5 }); if (!monta(l)) l.pop(); }
+  return l;
+}
+Sala({ id: 'naval-gp-', titulo: 'Batalha Naval', max: 2, som: true, regras: 'Posicione seus 5 navios ou sorteie. Atire no mar inimigo e afunde toda a frota (17 casas).',
+  novo: () => ({ f: [null, null], tiros: [Array(100).fill(0), Array(100).fill(0)], turn: 0, fim: false, msg: 'Posicionem os navios.' }),
+  ver: (G, i) => ({ posicionando: !G.f[i] || !G.f[1 - i], navios: G.f[i], sofridos: G.tiros[1 - i], meus: G.tiros[i] }),
   agir(G, i, a, nomes) {
+    if (!G.f[0] || !G.f[1]) {
+      const t = a.n?.length === 5 && monta(a.n); if (!t) return false;
+      G.f[i] = t; G.turn = 1 - i; G.msg = G.f[0] && G.f[1] ? 'Frotas prontas. Fogo!' : `${nomes[i]} posicionou a frota.`; return true;
+    }
     if (!(a.k >= 0 && a.k < 100) || G.tiros[i][a.k]) return false;
     const acertou = G.f[1 - i][a.k]; G.tiros[i][a.k] = acertou ? 2 : 1;
     G.msg = `${nomes[i]} ${acertou ? 'acertou um navio!' : 'acertou a água.'}`;
@@ -17,6 +28,7 @@ Sala({ id: 'naval-gp-', titulo: 'Batalha Naval', max: 2, som: true, regras: 'Os 
     return true;
   },
   bot(G) {
+    if (!G.f[G.turn]) return { n: sorteio() };
     const t = G.tiros[G.turn], livre = k => !t[k];
     const perto = t.flatMap((v, k) => v === 2 ? [k - 10, k + 10, k % 10 ? k - 1 : -1, k % 10 < 9 ? k + 1 : -1] : []).filter(k => k >= 0 && k < 100 && livre(k));
     let op = perto.length ? perto : t.map((v, k) => k).filter(k => livre(k) && (k + (k / 10 | 0)) % 2 === 0);
@@ -24,6 +36,18 @@ Sala({ id: 'naval-gp-', titulo: 'Batalha Naval', max: 2, som: true, regras: 'Os 
     return { k: op[Math.random() * op.length | 0] };
   },
   desenha(v, mesa, send) {
+    if (v.posicionando) {
+      if (v.navios) { mesa.innerHTML = '<p>Frota pronta. Aguardando o adversário.</p>'; return; }
+      let l = [], h = true;
+      const tela = () => {
+        mesa.innerHTML = `<p>${l.length < 5 ? `Toque para pôr o navio de ${TAM[l.length]} casas` : 'Tudo pronto'}</p><div class="g"></div><p></p>`;
+        const ocupado = l.flatMap((p, i) => casas(p, TAM[i])), [, g, p] = mesa.children;
+        for (let k = 0; k < 100; k++) cria(g, 'button', '', ocupado.includes(k) ? 'n' : '', () => { if (l.length < 5 && monta([...l, { x: k % 10, y: k / 10 | 0, h }])) { l.push({ x: k % 10, y: k / 10 | 0, h }); tela(); } });
+        [[h ? 'Horizontal ↔' : 'Vertical ↕', () => h = !h], ['Desfazer', () => l.pop()], ['Sortear', () => l = sorteio()]].forEach(([r, f]) => { cria(p, 'button', r, '', () => { f(); tela(); }); p.append(' '); });
+        cria(p, 'button', 'Pronto', '', () => send({ n: l })).disabled = l.length < 5 || v.turn !== v.eu;
+      };
+      mesa.antes = null; tela(); return;
+    }
     mesa.innerHTML = '<p>Mar inimigo</p><div class="g"></div><p>Sua frota</p><div class="g meu"></div>';
     const [, mar, , meu] = mesa.children;
     v.meus.forEach((s, k) => cria(mar, 'button', ['', '•', '✹'][s], ['', 'a', 'x'][s], () => send({ k })).disabled = !!s || v.turn !== v.eu || v.fim);

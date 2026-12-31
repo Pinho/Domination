@@ -8,6 +8,9 @@ const NOMES = ['', 'Truco!', 'Seis!', 'Nove!', 'Doze!'];
 function mao(G) {
   const b = Baralho(ORD), n = G.maos.length;
   G.maos = G.maos.map((_, i) => b.slice(i * 3, i * 3 + 3)); G.vira = b[n * 3]; G.mesa = []; G.res = []; G.nivel = 0; G.pediu = -1; G.pedido = false; G.turn = G.pe = (G.pe + 1) % n;
+  const onze = G.tentos.map(t => t === 11);
+  G.semTruco = onze[0] || onze[1]; G.decide = onze[0] !== onze[1];
+  if (G.decide) { G.volta = G.turn; G.time11 = onze[0] ? 0 : 1; if (G.turn % 2 !== G.time11) G.turn = (G.turn + 1) % n; G.msg += ' Mão de 11!'; }
 }
 function fecha(G, time, pts, nomes, texto) {
   if (time >= 0) { G.tentos[time] += pts; texto += ` Dupla de ${nomes[time]}: +${pts}.`; }
@@ -17,11 +20,17 @@ function fecha(G, time, pts, nomes, texto) {
 Sala({ id: 'truco-gp-', titulo: 'Truco', completa: [2, 4], som: true, opcoes: ['Paulista', 'Mineiro'], regras: 'Melhor de 3 vazas, até 12 pontos. Peça truco para aumentar o valor. Paulista usa a vira; mineiro tem manilhas fixas.',
   novo(n, p, modo) { const G = { maos: Array(n).fill([]), mineiro: modo === 'Mineiro', tentos: [0,0], pe: -1, fim: false, msg: 'Partida iniciada.' }; mao(G); return G; },
   ver(G, i) {
-    const t = i % 2, acoes = G.pedido ? [['aceita', 'Aceitar'], ['corre', 'Correr'], ...(G.nivel < 3 ? [['truco', NOMES[G.nivel + 2]]] : [])] : G.nivel < 4 && G.pediu !== t ? [['truco', NOMES[G.nivel + 1]]] : [];
-    return { mao: G.maos[i], mesa: G.mesa, cartas: G.maos.map(m => m.length), pode: G.pedido ? [] : [...G.maos[i].keys()], acoes, info: `${G.mineiro ? 'Mineiro' : 'Vira ' + G.vira.v + NAIPE[G.vira.n]} · Vale ${escada(G)[G.nivel]} · Nós ${G.tentos[t]} × ${G.tentos[1 - t]} · Vazas ${G.res.map(r => r < 0 ? '➖' : r === t ? '✅' : '❌').join('')}` };
+    const t = i % 2, parceiro = G.decide && t === G.time11 ? G.maos.filter((m, j) => j !== i && j % 2 === t).flat().map(c => c.v + NAIPE[c.n]).join(' ') : '', acoes = G.decide ? [['joga', 'Jogar a mão de 11'], ['corre', 'Correr']] : G.semTruco ? [] : G.pedido ? [['aceita', 'Aceitar'], ['corre', 'Correr'], ...(G.nivel < 3 ? [['truco', NOMES[G.nivel + 2]]] : [])] : G.nivel < 4 && G.pediu !== t ? [['truco', NOMES[G.nivel + 1]]] : [];
+    return { mao: G.maos[i], mesa: G.mesa, cartas: G.maos.map(m => m.length), pode: G.pedido || G.decide ? [] : [...G.maos[i].keys()], acoes, info: `${parceiro ? 'Parceiro: ' + parceiro + ' · ' : ''}${G.mineiro ? 'Mineiro' : 'Vira ' + G.vira.v + NAIPE[G.vira.n]} · Vale ${escada(G)[G.nivel]} · Nós ${G.tentos[t]} × ${G.tentos[1 - t]} · Vazas ${G.res.map(r => r < 0 ? '➖' : r === t ? '✅' : '❌').join('')}` };
   },
   agir(G, i, a, nomes) {
     const t = i % 2, n = G.maos.length;
+    if (G.decide) {
+      if (a.t === 'corre') { fecha(G, 1 - t, escada(G)[0], nomes, `${nomes[i]} correu da mão de 11.`); return true; }
+      if (a.t !== 'joga') return false;
+      G.decide = false; G.nivel = 1; G.turn = G.volta; G.msg = `${nomes[i]} vai jogar a mão de 11.`; return true;
+    }
+    if (a.t === 'truco' && G.semTruco) return false;
     if (a.t === 'truco') {
       if (G.pedido ? G.nivel >= 3 : G.nivel >= 4 || G.pediu === t) return false;
       if (G.pedido) G.nivel++; else G.volta = i;
@@ -49,8 +58,9 @@ Sala({ id: 'truco-gp-', titulo: 'Truco', completa: [2, 4], som: true, opcoes: ['
   },
   bot(G) {
     const i = G.turn, m = G.maos[i], boas = m.filter(c => forca(G, c) >= 8).length;
+    if (G.decide) return { t: boas ? 'joga' : 'corre' };
     if (G.pedido) return { t: boas || G.res.includes(i % 2) || Math.random() < .25 ? 'aceita' : 'corre' };
-    if (G.nivel === 0 && G.pediu !== i % 2 && Math.random() < (boas > 1 ? .4 : .07)) return { t: 'truco' };
+    if (!G.semTruco && G.nivel === 0 && G.pediu !== i % 2 && Math.random() < (boas > 1 ? .4 : .07)) return { t: 'truco' };
     const ordem = [...m.keys()].sort((a, b) => forca(G, m[a]) - forca(G, m[b])), mesa = G.mesa.length === G.maos.length ? [] : G.mesa;
     if (!mesa.length) return { k: ordem.at(-1) };
     const max = Math.max(...mesa.map(x => forca(G, x.c))), nosso = mesa.some(x => x.j % 2 === i % 2 && forca(G, x.c) === max);
